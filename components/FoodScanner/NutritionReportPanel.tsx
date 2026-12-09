@@ -21,6 +21,7 @@ import {
   TrendingUp,
   Info,
   Loader2,
+  X,
 } from 'lucide-react';
 import { scaleNutrientBreakdown } from '@/lib/nutrition/scaling';
 
@@ -38,6 +39,7 @@ interface NutritionReportPanelProps {
     adjustedWeightGrams: number,
     adjustedTotals: NutrientBreakdown
   ) => Promise<void>;
+  onDismiss?: () => void;
   isSubmittingConfirmation?: boolean;
   isSavingLog?: boolean;
 }
@@ -58,6 +60,7 @@ export function NutritionReportPanel({
   onUpdateProteinTarget,
   onConfirmFoods,
   onSaveToTracker,
+  onDismiss,
   isSubmittingConfirmation = false,
   isSavingLog = false,
 }: NutritionReportPanelProps) {
@@ -121,8 +124,18 @@ export function NutritionReportPanel({
     };
 
     return (
-      <div className="rounded-3xl glass-panel border border-[#06D6C7]/45 p-6 sm:p-8 space-y-5">
-        <div className="flex flex-col md:flex-row gap-5 items-start">
+      <div className="rounded-3xl glass-panel border border-[#06D6C7]/45 p-6 sm:p-8 space-y-5 animate-fadeInUp relative">
+        {onDismiss && (
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Close food confirmation panel"
+            className="absolute top-4 right-4 p-2 rounded-xl bg-[#151F35] hover:bg-[#202D49] text-[#AAB5CC] hover:text-[#F8FAFC] border border-[#34415E] transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+        <div className="flex flex-col md:flex-row gap-5 items-start pr-10">
           {imagePreview && (
             <img
               src={imagePreview}

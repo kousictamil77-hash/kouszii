@@ -42,6 +42,7 @@ import { DailyFoodTracker } from '@/components/FoodScanner/DailyFoodTracker';
 export default function FoodScannerPage() {
   const router = useRouter();
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const reportSectionRef = useRef<HTMLDivElement | null>(null);
 
   const [isReady, setIsReady] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -155,6 +156,9 @@ export default function FoodScannerPage() {
       setActiveAnalysis(analysis);
       setScannerOpen(false);
       setPendingUploadPreview(null);
+      setTimeout(() => {
+        reportSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
 
       if (analysis.status === 'analyzed') {
         const thumb = await createThumbnailDataUrl(dataUrl, 240);
@@ -240,6 +244,9 @@ export default function FoodScannerPage() {
       is_estimate_label: 'Verified database nutrition lookup.',
       analyzed_at: new Date().toISOString(),
     });
+    setTimeout(() => {
+      reportSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
   };
   const handleUploadFromDashboard = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -360,7 +367,9 @@ export default function FoodScannerPage() {
     setActiveAnalysis(scan.analysis);
     setActiveImagePreview(scan.image_thumbnail || null);
     setErrorMsg(null);
-    window.scrollTo({ top: 320, behavior: 'smooth' });
+    setTimeout(() => {
+      reportSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
   };
 
   if (!isReady) {
@@ -540,6 +549,28 @@ export default function FoodScannerPage() {
         </div>
       )}
 
+      {/* Active Scanned / Confirmed Food Nutrition Report (Visible immediately below Hero) */}
+      <div ref={reportSectionRef}>
+        {activeAnalysis && (
+          <NutritionReportPanel
+            key={activeAnalysis.id}
+            analysis={activeAnalysis}
+            imagePreview={activeImagePreview}
+            todayProteinConsumed={todaySummary.protein_g}
+            dailyProteinTarget={dailyProteinTarget}
+            onUpdateProteinTarget={handleUpdateProteinTarget}
+            onConfirmFoods={handleConfirmFoods}
+            onSaveToTracker={handleSaveToTracker}
+            onDismiss={() => {
+              setActiveAnalysis(null);
+              setActiveImagePreview(null);
+            }}
+            isSubmittingConfirmation={isAnalyzing}
+            isSavingLog={isSavingLog}
+          />
+        )}
+      </div>
+
       {/* Recently Scanned Foods */}
       <div className="rounded-3xl glass-panel border border-[#34415E] p-6 space-y-4">
         <div className="flex items-center justify-between">
@@ -595,21 +626,6 @@ export default function FoodScannerPage() {
           </div>
         )}
       </div>
-
-      {/* Active Scanned Food Nutrition Report */}
-      {activeAnalysis && (
-        <NutritionReportPanel
-          analysis={activeAnalysis}
-          imagePreview={activeImagePreview}
-          todayProteinConsumed={todaySummary.protein_g}
-          dailyProteinTarget={dailyProteinTarget}
-          onUpdateProteinTarget={handleUpdateProteinTarget}
-          onConfirmFoods={handleConfirmFoods}
-          onSaveToTracker={handleSaveToTracker}
-          isSubmittingConfirmation={isAnalyzing}
-          isSavingLog={isSavingLog}
-        />
-      )}
 
       {/* Visual Nutrition Dashboard (Charts & Vitamins/Minerals) */}
       <NutritionCharts
