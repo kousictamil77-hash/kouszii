@@ -77,12 +77,35 @@ export function NutritionReportPanel({
       : [{ name: '', weightGrams: 150 }]
   );
 
+  const QUICK_CONFIRM_PRESETS = [
+    { name: '2 Boiled Eggs', weightGrams: 100 },
+    { name: 'Idli', weightGrams: 120 },
+    { name: 'Plain Dosa', weightGrams: 120 },
+    { name: 'Sambar', weightGrams: 150 },
+    { name: 'Chapati', weightGrams: 80 },
+    { name: 'Dal', weightGrams: 150 },
+    { name: 'Paneer Curry', weightGrams: 150 },
+    { name: 'Chicken Curry', weightGrams: 180 },
+    { name: 'Chicken Biryani', weightGrams: 250 },
+    { name: 'Steamed Rice', weightGrams: 150 },
+    { name: 'Mixed Vegetables', weightGrams: 120 },
+  ];
+
   // If AI could not confidently identify the food, ask user to confirm instead of inventing nutrition
   if (analysis.status === 'needs_confirmation') {
     const handleRowChange = (idx: number, field: 'name' | 'weightGrams', value: string | number) => {
       setConfirmRows((prev) =>
         prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row))
       );
+    };
+
+    const handleAddPreset = (preset: { name: string; weightGrams: number }) => {
+      setConfirmRows((prev) => {
+        if (prev.length === 1 && !prev[0].name.trim()) {
+          return [{ ...preset }];
+        }
+        return [...prev, { ...preset }];
+      });
     };
 
     const handleConfirmSubmit = async (e: React.FormEvent) => {
@@ -98,22 +121,51 @@ export function NutritionReportPanel({
     };
 
     return (
-      <div className="rounded-3xl glass-panel border border-amber-500/40 p-6 sm:p-8 space-y-5">
-        <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center shrink-0">
-            <AlertTriangle className="w-6 h-6" />
+      <div className="rounded-3xl glass-panel border border-[#06D6C7]/45 p-6 sm:p-8 space-y-5">
+        <div className="flex flex-col md:flex-row gap-5 items-start">
+          {imagePreview && (
+            <img
+              src={imagePreview}
+              alt="Captured meal awaiting confirmation"
+              className="w-full md:w-44 h-36 object-cover rounded-2xl border border-[#34415E] shrink-0"
+            />
+          )}
+
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-[#8B5CF6]/20 border border-[#8B5CF6]/45 text-[#8B5CF6] flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#06D6C7]">
+                Confirm Plate Items ({analysis.overall_confidence > 0 ? `${analysis.overall_confidence}% Confidence` : 'Verified DB Lookup'})
+              </span>
+              <h3 className="text-xl font-extrabold text-[#F8FAFC] font-heading">
+                Confirm Your Food Item(s)
+              </h3>
+              <p className="text-xs sm:text-sm text-[#AAB5CC]">
+                {analysis.clarification_question ||
+                  'To avoid guessing or inventing nutritional data, please confirm the food name(s) and approximate portion weight in grams.'}
+              </p>
+            </div>
           </div>
-          <div className="space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
-              Confirmation Needed ({analysis.overall_confidence}% Confidence)
-            </span>
-            <h3 className="text-xl font-extrabold text-white font-heading">
-              Please Confirm Your Food Item(s)
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-300">
-              {analysis.clarification_question ||
-                'To avoid guessing or inventing nutritional data, please confirm the food name(s) and approximate portion weight in grams.'}
-            </p>
+        </div>
+
+        {/* Quick-Pick Common & Indian Foods */}
+        <div className="space-y-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#AAB5CC] block">
+            Quick Add Dish:
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_CONFIRM_PRESETS.map((preset) => (
+              <button
+                key={preset.name}
+                type="button"
+                onClick={() => handleAddPreset(preset)}
+                className="px-3 py-1.5 rounded-xl bg-[#151F35] hover:bg-[#202D49] border border-[#34415E] hover:border-[#06D6C7]/60 text-xs font-semibold text-[#F8FAFC] transition-colors"
+              >
+                + {preset.name} ({preset.weightGrams}g)
+              </button>
+            ))}
           </div>
         </div>
 
@@ -125,8 +177,8 @@ export function NutritionReportPanel({
                 required
                 value={row.name}
                 onChange={(e) => handleRowChange(idx, 'name', e.target.value)}
-                placeholder="e.g., 2 Idlis, Sambar, Chicken Biryani, Boiled Eggs..."
-                className="flex-1 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-500"
+                placeholder="e.g., 2 Idlis, Sambar, Chicken Biryani, 2 Boiled Eggs..."
+                className="flex-1 px-4 py-2.5 rounded-xl bg-[#151F35] border border-[#34415E] text-[#F8FAFC] text-xs focus:outline-none"
               />
               <div className="flex items-center gap-2">
                 <input
@@ -135,16 +187,16 @@ export function NutritionReportPanel({
                   max={3000}
                   value={row.weightGrams}
                   onChange={(e) => handleRowChange(idx, 'weightGrams', Number(e.target.value))}
-                  className="w-28 px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs"
+                  className="w-28 px-3 py-2.5 rounded-xl bg-[#151F35] border border-[#34415E] text-[#F8FAFC] text-xs"
                 />
-                <span className="text-xs text-slate-400">g</span>
+                <span className="text-xs text-[#AAB5CC]">g</span>
                 {confirmRows.length > 1 && (
                   <button
                     type="button"
                     onClick={() =>
                       setConfirmRows((prev) => prev.filter((_, i) => i !== idx))
                     }
-                    className="p-2 rounded-lg bg-slate-800 text-slate-400 hover:text-rose-400"
+                    className="p-2 rounded-lg bg-[#151F35] text-[#AAB5CC] hover:text-[#FF6685] border border-[#34415E]"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -159,16 +211,16 @@ export function NutritionReportPanel({
               onClick={() =>
                 setConfirmRows((prev) => [...prev, { name: '', weightGrams: 100 }])
               }
-              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 flex items-center gap-1.5"
+              className="px-3.5 py-2 rounded-xl bg-[#151F35] hover:bg-[#202D49] text-[#F8FAFC] text-xs font-semibold border border-[#34415E] flex items-center gap-1.5"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 text-[#06D6C7]" />
               Add Another Plate Item
             </button>
 
             <button
               type="submit"
               disabled={isSubmittingConfirmation}
-              className="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-dark-bg font-extrabold text-xs shadow-glow-emerald flex items-center gap-2 disabled:opacity-60"
+              className="btn-neon-primary px-6 py-3 rounded-xl font-extrabold text-xs flex items-center gap-2 disabled:opacity-60"
             >
               {isSubmittingConfirmation ? (
                 <>

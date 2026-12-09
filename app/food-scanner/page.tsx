@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   KeyRound,
   ScanLine,
+  Utensils,
 } from 'lucide-react';
 import {
   DailyNutritionSummary,
@@ -29,7 +30,10 @@ import {
   createThumbnailDataUrl,
   optimizeImageFileToDataUrl,
 } from '@/lib/nutrition/imageOptimizer';
-import { computePer100gBreakdown } from '@/lib/nutrition/scaling';
+import {
+  computePer100gBreakdown,
+  createEmptyNutrientBreakdown,
+} from '@/lib/nutrition/scaling';
 import { CameraScannerModal } from '@/components/FoodScanner/CameraScannerModal';
 import { NutritionReportPanel } from '@/components/FoodScanner/NutritionReportPanel';
 import { NutritionCharts } from '@/components/FoodScanner/NutritionCharts';
@@ -119,8 +123,28 @@ export default function FoodScannerPage() {
       if (!res.ok || !json?.success) {
         if (json?.code === 'AI_NOT_CONFIGURED') {
           setAiConfigMissing(true);
+          setActiveImagePreview(dataUrl);
+          setActiveAnalysis({
+            id: `scan-${Date.now()}`,
+            status: 'needs_confirmation',
+            meal_title: 'Confirm Food in Photo',
+            total_weight_grams: 0,
+            overall_confidence: 0,
+            cooking_methods: [],
+            clarification_question:
+              'Automatic AI image recognition needs a server GEMINI_API_KEY (or OPENAI_API_KEY). Confirm or tap the food(s) in your photo below to look up real verified nutrition from USDA FoodData Central & IFCT right now.',
+            recognized_items: [],
+            item_breakdowns: [],
+            totals: createEmptyNutrientBreakdown(),
+            per_100g_totals: createEmptyNutrientBreakdown(),
+            nutrition_sources: [],
+            coach: null,
+            is_estimate_label: 'Awaiting food confirmation for verified nutrition lookup.',
+            analyzed_at: new Date().toISOString(),
+          });
+        } else {
+          setErrorMsg(json?.error || 'Failed to analyze food image.');
         }
-        setErrorMsg(json?.error || 'Failed to analyze food image.');
         setScannerOpen(false);
         setPendingUploadPreview(null);
         return;
@@ -194,6 +218,29 @@ export default function FoodScannerPage() {
     }
   };
 
+  const handleOpenManualConfirm = () => {
+    setErrorMsg(null);
+    setAiConfigMissing(false);
+    setActiveImagePreview(null);
+    setActiveAnalysis({
+      id: `manual-${Date.now()}`,
+      status: 'needs_confirmation',
+      meal_title: 'Enter Your Meal',
+      total_weight_grams: 0,
+      overall_confidence: 100,
+      cooking_methods: [],
+      clarification_question:
+        'Select quick-pick dishes or type any food name and portion weight (g) to get a complete verified nutrition report from USDA FoodData Central & IFCT.',
+      recognized_items: [],
+      item_breakdowns: [],
+      totals: createEmptyNutrientBreakdown(),
+      per_100g_totals: createEmptyNutrientBreakdown(),
+      nutrition_sources: [],
+      coach: null,
+      is_estimate_label: 'Verified database nutrition lookup.',
+      analyzed_at: new Date().toISOString(),
+    });
+  };
   const handleUploadFromDashboard = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -397,6 +444,15 @@ export default function FoodScannerPage() {
                 <Upload className="w-4 h-4 text-[#06D6C7]" />
                 <span>Upload Food Image</span>
               </button>
+
+              <button
+                type="button"
+                onClick={handleOpenManualConfirm}
+                className="px-5 py-4 rounded-2xl bg-[#151F35] hover:bg-[#202D49] text-[#AAB5CC] hover:text-[#F8FAFC] font-bold text-sm border border-[#34415E] hover:border-[#8B5CF6]/60 flex items-center gap-2 transition-all"
+              >
+                <Utensils className="w-4 h-4 text-[#8B5CF6]" />
+                <span>Search / Enter Meal</span>
+              </button>
             </div>
           </div>
 
@@ -453,34 +509,31 @@ export default function FoodScannerPage() {
         </div>
       </div>
 
-      {/* Error / AI Key Configuration Alert */}
-      {errorMsg && (
-        <div className="rounded-2xl glass-panel border border-rose-500/40 p-5 space-y-3">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <h3 className="text-sm font-bold text-rose-300">
-                {aiConfigMissing
-                  ? 'Multimodal AI API Key Required'
-                  : 'Food Analysis Issue'}
-              </h3>
-              <p className="text-xs text-slate-300 leading-relaxed">{errorMsg}</p>
+      {/* Error / Optional AI Key Notice */}
+      {(errorMsg || aiConfigMissing) && (
+        <div className="rounded-2xl glass-panel border border-[#8B5CF6]/45 p-5 space-y-3">
+          {errorMsg && (
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-[#FF6685] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-[#FF6685]">Food Analysis Issue</h3>
+                <p className="text-xs text-[#AAB5CC] leading-relaxed">{errorMsg}</p>
+              </div>
             </div>
-          </div>
+          )}
 
           {aiConfigMissing && (
-            <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 space-y-1.5">
-              <div className="font-bold text-emerald-400 flex items-center gap-1.5">
+            <div className="p-3.5 rounded-xl bg-[#101629]/85 border border-[#34415E] text-xs text-[#AAB5CC] space-y-1.5">
+              <div className="font-bold text-[#06D6C7] flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5" />
-                Server Environment Configuration
+                Auto-Vision Recognition Not Configured Yet (Manual Confirmation Active Below)
               </div>
               <p>
-                Add <code className="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">GEMINI_API_KEY</code>{' '}
-                (or <code className="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">OPENAI_API_KEY</code>) and
-                optionally{' '}
-                <code className="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">USDA_FDC_API_KEY</code>{' '}
-                to <code className="px-1.5 py-0.5 rounded bg-slate-800 text-white">.env.local</code> (and your
-                Vercel Project Environment Variables), then restart the server.
+                To enable automatic photo recognition, add{' '}
+                <code className="px-1.5 py-0.5 rounded bg-[#151F35] text-[#06D6C7]">GEMINI_API_KEY</code>{' '}
+                (or <code className="px-1.5 py-0.5 rounded bg-[#151F35] text-[#06D6C7]">OPENAI_API_KEY</code>) to{' '}
+                <code className="px-1.5 py-0.5 rounded bg-[#151F35] text-[#F8FAFC]">.env.local</code> or Vercel
+                Environment Variables. You can still confirm your meal below right now using verified USDA &amp; IFCT data.
               </p>
             </div>
           )}
