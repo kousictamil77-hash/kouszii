@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { HeartHandshake, Shield, Leaf, Activity, ArrowRight, CheckCircle2 } from 'lucide-react';
+import Lightfall from './Lightfall';
 
 interface SDG3BannerProps {
   compact?: boolean;
@@ -38,9 +39,24 @@ export function SDG3Banner({ compact = false }: SDG3BannerProps) {
 
   return (
     <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-dark-card via-slate-900 to-emerald-950/40 border border-emerald-500/30 p-6 sm:p-8 shadow-glass">
-      {/* Decorative ambient gradients */}
-      <div className="absolute -top-24 -right-24 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-24 -left-24 w-72 h-72 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
+      {/* Decorative ambient WebGL Lightfall */}
+      <div className="absolute inset-0 pointer-events-none opacity-30 z-0">
+        <Lightfall
+          colors={['#10b981', '#34d399', '#06b6d4']}
+          backgroundColor="#0B0F19"
+          speed={0.6}
+          streakCount={4}
+          streakWidth={1}
+          streakLength={1}
+          glow={1}
+          density={0.5}
+          twinkle={1}
+          zoom={2.5}
+          backgroundGlow={0.3}
+          opacity={0.5}
+          mouseInteraction={false}
+        />
+      </div>
 
       <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         {/* Left Column: Mission Content */}

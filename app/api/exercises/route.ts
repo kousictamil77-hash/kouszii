@@ -65,3 +65,21 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const supabase = createServerSupabaseClient();
+
+    if (supabase) {
+      const { data, error } = await supabase.from('exercises').insert([body]).select().single();
+      if (!error && data) {
+        return NextResponse.json({ success: true, data });
+      }
+    }
+
+    return NextResponse.json({ success: true, data: body });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}

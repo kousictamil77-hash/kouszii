@@ -222,7 +222,7 @@ export function QuickLogModal({
             <button
               type="submit"
               disabled={isSaving}
-              className="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-dark-bg font-bold text-xs shadow-glow-emerald"
+              className="btn-neon-primary flex-1 py-2.5 rounded-xl font-bold text-xs"
             >
               {isSaving ? 'Logging...' : 'Save Workout'}
             </button>

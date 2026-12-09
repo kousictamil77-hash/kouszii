@@ -17,6 +17,7 @@ export interface UserProfile {
   age?: number;
   gender?: 'male' | 'female' | 'other';
   daily_calorie_goal?: number;
+  daily_protein_goal?: number;
   fitness_level: FitnessDifficulty;
   daily_goal_minutes: number;
   current_streak: number;
@@ -24,6 +25,7 @@ export interface UserProfile {
   total_calories_burned: number;
   total_workouts: number;
   total_active_seconds: number;
+  profile_completed?: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -56,6 +58,7 @@ export interface Exercise {
   form_tips: string[];
   calories_per_minute_est: number;
   image_url?: string;
+  video_url?: string;
   thumbnail_url?: string;
   sdg_alignment_note?: string;
   created_at?: string;
@@ -130,4 +133,154 @@ export interface ApiResponse<T = any> {
   data?: T;
   error?: string;
   message?: string;
+}
+
+// ==========================================
+// AI FOOD SCANNER & NUTRITION ANALYZER TYPES
+// ==========================================
+
+export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snacks';
+
+export interface Macronutrients {
+  calories_kcal: number | null;
+  protein_g: number | null;
+  carbs_g: number | null;
+  total_fat_g: number | null;
+  saturated_fat_g: number | null;
+  fiber_g: number | null;
+  sugar_g: number | null;
+}
+
+export interface Micronutrients {
+  calcium_mg: number | null;
+  iron_mg: number | null;
+  magnesium_mg: number | null;
+  potassium_mg: number | null;
+  sodium_mg: number | null;
+  zinc_mg: number | null;
+  phosphorus_mg: number | null;
+}
+
+export interface Vitamins {
+  vitamin_a_mcg: number | null;
+  vitamin_b1_mg: number | null;
+  vitamin_b2_mg: number | null;
+  vitamin_b3_mg: number | null;
+  vitamin_b6_mg: number | null;
+  vitamin_b12_mcg: number | null;
+  vitamin_c_mg: number | null;
+  vitamin_d_mcg: number | null;
+  vitamin_e_mg: number | null;
+  vitamin_k_mcg: number | null;
+}
+
+export interface NutrientBreakdown {
+  macronutrients: Macronutrients;
+  micronutrients: Micronutrients;
+  vitamins: Vitamins;
+}
+
+export interface RecognizedFoodItem {
+  name: string;
+  usda_search_query: string;
+  estimated_portion_label: string;
+  estimated_weight_grams: number;
+  possible_ingredients: string[];
+  cooking_method?: string | null;
+  confidence: number;
+}
+
+export interface MatchedFoodItemNutrition {
+  item_name: string;
+  matched_food_name: string | null;
+  portion_label: string;
+  weight_grams: number;
+  possible_ingredients: string[];
+  cooking_method?: string | null;
+  confidence: number;
+  data_source: string;
+  fdc_id?: number | null;
+  per_100g: NutrientBreakdown | null;
+  scaled: NutrientBreakdown | null;
+}
+
+export interface FoodCoachRecommendations {
+  beneficial_nutrients: string[];
+  excessive_nutrients: string[];
+  eat_more_of: string[];
+  consume_less_of: string[];
+  healthier_alternatives: string[];
+  protein_boosters: string[];
+  summary_note: string;
+  disclaimer: string;
+}
+
+export interface FoodAnalysisResult {
+  id: string;
+  status: 'analyzed' | 'needs_confirmation';
+  meal_title: string;
+  total_weight_grams: number;
+  overall_confidence: number;
+  cooking_methods: string[];
+  clarification_question?: string | null;
+  recognized_items: RecognizedFoodItem[];
+  item_breakdowns: MatchedFoodItemNutrition[];
+  totals: NutrientBreakdown;
+  per_100g_totals: NutrientBreakdown;
+  nutrition_sources: string[];
+  coach: FoodCoachRecommendations | null;
+  is_estimate_label: string;
+  analyzed_at: string;
+}
+
+export interface FoodScanRecord {
+  id: string;
+  user_id: string;
+  image_thumbnail?: string | null;
+  analysis: FoodAnalysisResult;
+  created_at: string;
+}
+
+export interface FoodLogEntry {
+  id: string;
+  user_id: string;
+  meal_type: MealType;
+  food_name: string;
+  portion_label: string;
+  base_weight_grams: number;
+  weight_grams: number;
+  portion_multiplier: number;
+  totals: NutrientBreakdown;
+  per_100g: NutrientBreakdown;
+  item_breakdowns: MatchedFoodItemNutrition[];
+  nutrition_sources: string[];
+  image_thumbnail?: string | null;
+  logged_at: string;
+  created_at: string;
+}
+
+export interface DailyNutritionSummary {
+  date: string;
+  calories_kcal: number;
+  protein_g: number;
+  carbs_g: number;
+  total_fat_g: number;
+  saturated_fat_g: number;
+  fiber_g: number;
+  sugar_g: number;
+  daily_calorie_target: number;
+  daily_protein_target: number;
+  daily_carbs_target: number;
+  daily_fat_target: number;
+  entries_count: number;
+}
+
+export interface WeeklyNutritionDay {
+  date: string;
+  day_label: string;
+  calories_kcal: number;
+  protein_g: number;
+  carbs_g: number;
+  total_fat_g: number;
+  entries_count: number;
 }

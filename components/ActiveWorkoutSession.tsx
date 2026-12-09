@@ -5,6 +5,7 @@ import { Exercise, WorkoutIntensity, ProgressLog } from '@/lib/types';
 import { calculateCaloriesBurned, formatDuration } from '@/lib/calculations';
 import { soundFx } from '@/lib/sound';
 import { LocalStore } from '@/lib/storage';
+import WorkoutMedia from './WorkoutMedia';
 import { 
   Play, 
   Pause, 
@@ -45,6 +46,7 @@ export function ActiveWorkoutSession({
   const [notes, setNotes] = useState('');
   const [isFinished, setIsFinished] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [currentStepIndex, setCurrentStepIndex] = useState(0);
 
   // User Weight from LocalStore / Profile
   const profile = LocalStore.getProfile();
@@ -185,207 +187,247 @@ export function ActiveWorkoutSession({
     onClose();
   };
 
+  const instructions = exercise.instructions || [];
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xl animate-fadeIn">
-      <div className="relative w-full max-w-xl rounded-3xl glass-modal border border-emerald-500/30 p-6 sm:p-8 shadow-2xl space-y-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/90 backdrop-blur-xl animate-fadeIn overflow-y-auto">
+      <div className="relative w-full max-w-xl max-h-[95vh] overflow-y-auto rounded-3xl glass-modal border border-emerald-500/30 p-5 sm:p-7 shadow-2xl space-y-4 my-auto">
         
-        {/* Top bar controls */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-            <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">
-              {isResting ? 'Rest Period' : isActive ? 'Active Session' : 'Ready to Start'}
-            </span>
+        {/* Top Header Controls */}
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div>
+            <div className="flex items-center gap-2 mb-0.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0" />
+              <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">
+                {isResting ? 'Rest Period' : isActive ? 'Active Session' : 'Ready to Start'}
+              </span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-extrabold text-white font-heading">
+              {exercise.name}
+            </h2>
+            <p className="text-xs text-slate-400">
+              Set <span className="text-emerald-400 font-bold">{currentSet}</span> of {totalSets} • Target: <span className="text-emerald-400 font-bold">{completedReps} reps</span>
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => setSoundEnabled(!soundEnabled)}
-              className="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white transition-colors"
+              className="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white transition-colors border border-slate-700"
               title={soundEnabled ? 'Mute sound cues' : 'Enable sound cues'}
             >
               {soundEnabled ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4" />}
             </button>
             <button
               onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white transition-colors"
+              className="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white transition-colors border border-slate-700"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Workout Heading with Exercise Image Preview */}
-        <div className="flex items-center gap-4 p-3 rounded-2xl bg-slate-900/80 border border-slate-800">
-          {exercise.image_url && (
-            <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0 border border-emerald-500/30">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={exercise.image_url}
-                alt={exercise.name}
-                className="w-full h-full object-cover"
-              />
-            </div>
-          )}
-          <div className="space-y-0.5">
-            <h2 className="text-xl sm:text-2xl font-extrabold text-white font-heading">
-              {exercise.name}
-            </h2>
-            <p className="text-xs text-slate-400">
-              Set {currentSet} of {totalSets} • Target: <span className="text-emerald-400 font-bold">{completedReps} reps</span>
-            </p>
-          </div>
-        </div>
-
         {!isFinished ? (
           <>
-            {/* Center Dynamic Timer Display */}
-            <div className="flex flex-col items-center justify-center py-4">
-              <div className="relative w-52 h-52 sm:w-60 sm:h-60 rounded-full border-4 border-slate-800 flex flex-col items-center justify-center bg-slate-900/60 shadow-inner">
-                
-                {/* Glowing Outer Indicator Ring */}
-                <div 
-                  className={`absolute inset-0 rounded-full border-4 ${
-                    isResting 
-                      ? 'border-amber-400 border-dashed animate-spin' 
-                      : isActive && !isPaused 
-                      ? 'border-emerald-400 pulse-active' 
-                      : 'border-slate-700'
-                  }`} 
+            {/* CENTER DISPLAY: Big Step-by-Step Workout Video Player */}
+            <div className="space-y-2.5">
+              <div className="relative w-full h-52 sm:h-60 rounded-2xl overflow-hidden bg-slate-950 border border-emerald-500/40 shadow-2xl">
+                <WorkoutMedia
+                  videoUrl={exercise.video_url}
+                  imageUrl={exercise.image_url}
+                  slug={exercise.slug}
+                  alt={exercise.name}
+                  badgePosition="top-left"
+                  showBadge={true}
+                  isPlaying={isActive && !isPaused && !isResting}
+                  onTogglePlay={() => (isActive && !isPaused && !isResting ? handlePause() : handleStart())}
+                  showOverlayControls={true}
+                  className="w-full h-full object-cover"
                 />
 
-                {isResting ? (
-                  <div className="text-center space-y-1 z-10">
-                    <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">Rest</span>
-                    <div className="text-5xl sm:text-6xl font-black text-white font-mono">
-                      {restSeconds}s
+                {/* Step Overlay */}
+                {instructions.length > 0 && (
+                  <div className="absolute bottom-2.5 left-2.5 right-2.5 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-xl p-2.5 text-xs text-slate-200 flex items-center justify-between gap-2 shadow-lg">
+                    <div className="flex items-center gap-2 overflow-hidden">
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px] shrink-0">
+                        Step {currentStepIndex + 1}/{instructions.length}
+                      </span>
+                      <p className="truncate text-xs text-slate-200 font-medium">
+                        {instructions[currentStepIndex]}
+                      </p>
                     </div>
-                    <span className="text-[11px] text-slate-400">Next set loading...</span>
-                  </div>
-                ) : (
-                  <div className="text-center space-y-1 z-10">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Elapsed Time</span>
-                    <div className="text-4xl sm:text-5xl font-black text-white font-mono tracking-tight">
-                      {formatDuration(seconds)}
-                    </div>
-                    <div className="flex items-center justify-center gap-1 text-emerald-400 text-xs font-semibold">
-                      <Flame className="w-3.5 h-3.5 fill-current" />
-                      <span>{liveCalories} kcal</span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        disabled={currentStepIndex === 0}
+                        onClick={() => setCurrentStepIndex((prev) => Math.max(0, prev - 1))}
+                        className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 text-[11px] disabled:opacity-30 font-semibold"
+                      >
+                        Prev
+                      </button>
+                      <button
+                        disabled={currentStepIndex >= instructions.length - 1}
+                        onClick={() => setCurrentStepIndex((prev) => Math.min(instructions.length - 1, prev + 1))}
+                        className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 text-[11px] disabled:opacity-30 font-semibold"
+                      >
+                        Next
+                      </button>
                     </div>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Set & Reps Quick Adjuster */}
-            <div className="grid grid-cols-2 gap-3 p-3 rounded-2xl bg-slate-800/40 border border-slate-700/60">
-              <div className="text-center">
-                <span className="text-[10px] uppercase font-semibold text-slate-400">Sets Done</span>
-                <div className="flex items-center justify-center gap-2 mt-1">
-                  <button
-                    disabled={currentSet <= 1}
-                    onClick={() => setCurrentSet((prev) => Math.max(1, prev - 1))}
-                    className="w-6 h-6 rounded bg-slate-700 text-slate-300 text-xs hover:bg-slate-600 disabled:opacity-30"
-                  >
-                    -
-                  </button>
-                  <span className="text-sm font-bold text-white">{currentSet} / {totalSets}</span>
-                  <button
-                    onClick={() => setCurrentSet((prev) => prev + 1)}
-                    className="w-6 h-6 rounded bg-slate-700 text-slate-300 text-xs hover:bg-slate-600"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
+            {/* BOTTOM MIDDLE TIMER DISPLAY */}
+            <div className="bg-slate-900/80 rounded-2xl p-4 border border-slate-800 space-y-4">
+              
+              {/* Centered Circular Timer */}
+              <div className="flex flex-col items-center justify-center">
+                <div className="relative w-44 h-44 sm:w-48 sm:h-48 rounded-full border-4 border-slate-800 flex flex-col items-center justify-center bg-slate-950/80 shadow-inner">
+                  
+                  {/* Glowing Outer Indicator Ring */}
+                  <div 
+                    className={`absolute inset-0 rounded-full border-4 ${
+                      isResting 
+                        ? 'border-amber-400 border-dashed animate-spin' 
+                        : isActive && !isPaused 
+                        ? 'border-emerald-400 pulse-active' 
+                        : 'border-slate-700'
+                    }`} 
+                  />
 
-              <div className="text-center">
-                <span className="text-[10px] uppercase font-semibold text-slate-400">Reps / Set</span>
-                <div className="flex items-center justify-center gap-2 mt-1">
-                  <button
-                    disabled={completedReps <= 1}
-                    onClick={() => setCompletedReps((prev) => Math.max(1, prev - 1))}
-                    className="w-6 h-6 rounded bg-slate-700 text-slate-300 text-xs hover:bg-slate-600 disabled:opacity-30"
-                  >
-                    -
-                  </button>
-                  <span className="text-sm font-bold text-emerald-400">{completedReps}</span>
-                  <button
-                    onClick={() => setCompletedReps((prev) => prev + 1)}
-                    className="w-6 h-6 rounded bg-slate-700 text-slate-300 text-xs hover:bg-slate-600"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Intensity Selector */}
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-slate-400 font-semibold">Intensity:</span>
-              <div className="flex items-center gap-1.5">
-                {(['low', 'medium', 'high'] as WorkoutIntensity[]).map((level) => (
-                  <button
-                    key={level}
-                    onClick={() => setIntensity(level)}
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-all ${
-                      intensity === level
-                        ? 'bg-emerald-500 text-dark-bg font-bold shadow-sm'
-                        : 'bg-slate-800 text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {level}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Main Action Buttons */}
-            <div className="space-y-2 pt-2">
-              {!isActive ? (
-                <button
-                  onClick={handleStart}
-                  className="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-dark-bg font-extrabold text-sm shadow-glow-emerald flex items-center justify-center gap-2 transition-all hover:scale-102"
-                >
-                  <Play className="w-5 h-5 fill-current" />
-                  Start Workout Timer
-                </button>
-              ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  {isPaused ? (
-                    <button
-                      onClick={handleStart}
-                      className="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-dark-bg font-bold text-xs flex items-center justify-center gap-2"
-                    >
-                      <Play className="w-4 h-4 fill-current" /> Resume
-                    </button>
+                  {isResting ? (
+                    <div className="text-center space-y-1 z-10">
+                      <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">Resting</span>
+                      <div className="text-4xl sm:text-5xl font-black text-white font-mono">
+                        {restSeconds}s
+                      </div>
+                      <span className="text-[11px] text-slate-400">Next set loading...</span>
+                    </div>
                   ) : (
-                    <button
-                      onClick={handlePause}
-                      className="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-2 border border-slate-700"
-                    >
-                      <Pause className="w-4 h-4" /> Pause
-                    </button>
+                    <div className="text-center space-y-1 z-10">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Elapsed Time</span>
+                      <div className="text-3xl sm:text-4xl font-black text-white font-mono tracking-tight">
+                        {formatDuration(seconds)}
+                      </div>
+                      <div className="flex items-center justify-center gap-1 text-emerald-400 text-xs font-semibold">
+                        <Flame className="w-3.5 h-3.5 fill-current" />
+                        <span>{liveCalories} kcal</span>
+                      </div>
+                    </div>
                   )}
-
-                  <button
-                    onClick={handleCompleteSet}
-                    className="py-3 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-dark-bg font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    {currentSet < totalSets ? `Complete Set ${currentSet}` : 'Complete Workout'}
-                  </button>
                 </div>
-              )}
+              </div>
 
-              {isActive && (
-                <button
-                  onClick={handleFinishWorkout}
-                  className="w-full py-2 text-xs text-slate-400 hover:text-rose-400 transition-colors"
-                >
-                  Finish & Save Early
-                </button>
-              )}
+              {/* Set & Reps Controls */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="text-center p-2 rounded-xl bg-slate-800/60 border border-slate-700/60">
+                  <span className="text-[10px] uppercase font-semibold text-slate-400">Sets Done</span>
+                  <div className="flex items-center justify-center gap-2 mt-1">
+                    <button
+                      disabled={currentSet <= 1}
+                      onClick={() => setCurrentSet((prev) => Math.max(1, prev - 1))}
+                      className="w-6 h-6 rounded bg-slate-700 text-slate-300 text-xs hover:bg-slate-600 disabled:opacity-30 font-bold"
+                    >
+                      -
+                    </button>
+                    <span className="text-sm font-bold text-white">{currentSet} / {totalSets}</span>
+                    <button
+                      onClick={() => setCurrentSet((prev) => prev + 1)}
+                      className="w-6 h-6 rounded bg-slate-700 text-slate-300 text-xs hover:bg-slate-600 font-bold"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                <div className="text-center p-2 rounded-xl bg-slate-800/60 border border-slate-700/60">
+                  <span className="text-[10px] uppercase font-semibold text-slate-400">Reps / Set</span>
+                  <div className="flex items-center justify-center gap-2 mt-1">
+                    <button
+                      disabled={completedReps <= 1}
+                      onClick={() => setCompletedReps((prev) => Math.max(1, prev - 1))}
+                      className="w-6 h-6 rounded bg-slate-700 text-slate-300 text-xs hover:bg-slate-600 disabled:opacity-30 font-bold"
+                    >
+                      -
+                    </button>
+                    <span className="text-sm font-bold text-emerald-400">{completedReps}</span>
+                    <button
+                      onClick={() => setCompletedReps((prev) => prev + 1)}
+                      className="w-6 h-6 rounded bg-slate-700 text-slate-300 text-xs hover:bg-slate-600 font-bold"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Intensity Selector */}
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className="text-xs text-slate-400 font-semibold">Intensity:</span>
+                <div className="flex items-center gap-1.5">
+                  {(['low', 'medium', 'high'] as WorkoutIntensity[]).map((level) => (
+                    <button
+                      key={level}
+                      onClick={() => setIntensity(level)}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-all ${
+                        intensity === level
+                          ? 'bg-emerald-500 text-dark-bg font-bold shadow-sm'
+                          : 'bg-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {level}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Main Action Buttons */}
+              <div className="space-y-2 pt-1">
+                {!isActive ? (
+                  <button
+                    onClick={handleStart}
+                    className="btn-neon-primary w-full py-3 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2"
+                  >
+                    <Play className="w-5 h-5 fill-current" />
+                    Start Workout Timer
+                  </button>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    {isPaused ? (
+                      <button
+                        onClick={handleStart}
+                        className="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-dark-bg font-bold text-xs flex items-center justify-center gap-2"
+                      >
+                        <Play className="w-4 h-4 fill-current" /> Resume
+                      </button>
+                    ) : (
+                      <button
+                        onClick={handlePause}
+                        className="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-2 border border-slate-700"
+                      >
+                        <Pause className="w-4 h-4" /> Pause
+                      </button>
+                    )}
+
+                    <button
+                      onClick={handleCompleteSet}
+                      className="py-3 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-dark-bg font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      {currentSet < totalSets ? `Complete Set ${currentSet}` : 'Complete Workout'}
+                    </button>
+                  </div>
+                )}
+
+                {isActive && (
+                  <button
+                    onClick={handleFinishWorkout}
+                    className="w-full py-1 text-xs text-slate-400 hover:text-rose-400 transition-colors text-center block"
+                  >
+                    Finish & Save Early
+                  </button>
+                )}
+              </div>
             </div>
           </>
         ) : (
@@ -430,7 +472,7 @@ export function ActiveWorkoutSession({
             <button
               disabled={isSaving}
               onClick={handleSaveLog}
-              className="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-dark-bg font-extrabold text-sm shadow-glow-emerald flex items-center justify-center gap-2 transition-all"
+              className="btn-neon-primary w-full py-3.5 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2"
             >
               {isSaving ? 'Saving Progress...' : 'Save to Progress Dashboard'}
               <ArrowRight className="w-4 h-4" />

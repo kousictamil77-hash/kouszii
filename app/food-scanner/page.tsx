@@ -1,0 +1,588 @@
+'use client';
+
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  Camera,
+  Upload,
+  Sparkles,
+  Dumbbell,
+  Flame,
+  History,
+  AlertCircle,
+  CheckCircle2,
+  KeyRound,
+  ScanLine,
+} from 'lucide-react';
+import {
+  DailyNutritionSummary,
+  FoodAnalysisResult,
+  FoodLogEntry,
+  FoodScanRecord,
+  MealType,
+  NutrientBreakdown,
+  WeeklyNutritionDay,
+} from '@/lib/types';
+import { LocalStore } from '@/lib/storage';
+import { syncSupabaseSessionToLocalStore } from '@/lib/authSync';
+import {
+  createThumbnailDataUrl,
+  optimizeImageFileToDataUrl,
+} from '@/lib/nutrition/imageOptimizer';
+import { computePer100gBreakdown } from '@/lib/nutrition/scaling';
+import { CameraScannerModal } from '@/components/FoodScanner/CameraScannerModal';
+import { NutritionReportPanel } from '@/components/FoodScanner/NutritionReportPanel';
+import { NutritionCharts } from '@/components/FoodScanner/NutritionCharts';
+import { DailyFoodTracker } from '@/components/FoodScanner/DailyFoodTracker';
+
+export default function FoodScannerPage() {
+  const router = useRouter();
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [isReady, setIsReady] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [pendingUploadPreview, setPendingUploadPreview] = useState<{
+    dataUrl: string;
+    mimeType: string;
+  } | null>(null);
+
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isSavingLog, setIsSavingLog] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [aiConfigMissing, setAiConfigMissing] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const [activeImagePreview, setActiveImagePreview] = useState<string | null>(null);
+  const [activeAnalysis, setActiveAnalysis] = useState<FoodAnalysisResult | null>(null);
+
+  const [foodLogs, setFoodLogs] = useState<FoodLogEntry[]>([]);
+  const [recentScans, setRecentScans] = useState<FoodScanRecord[]>([]);
+  const [todaySummary, setTodaySummary] = useState<DailyNutritionSummary>(
+    LocalStore.getTodayNutritionSummary()
+  );
+  const [weeklySummary, setWeeklySummary] = useState<WeeklyNutritionDay[]>(
+    LocalStore.getWeeklyNutritionSummary()
+  );
+  const [dailyProteinTarget, setDailyProteinTarget] = useState<number>(90);
+
+  const refreshNutritionState = useCallback(() => {
+    setFoodLogs(LocalStore.getFoodLogs());
+    setRecentScans(LocalStore.getRecentFoodScans());
+    setTodaySummary(LocalStore.getTodayNutritionSummary());
+    setWeeklySummary(LocalStore.getWeeklyNutritionSummary());
+    setDailyProteinTarget(LocalStore.getDailyProteinTarget());
+  }, []);
+
+  useEffect(() => {
+    const initPage = async () => {
+      await syncSupabaseSessionToLocalStore();
+
+      if (!LocalStore.hasActiveUser()) {
+        router.replace('/auth/login');
+        return;
+      }
+
+      if (!LocalStore.isProfileSetupCompleted()) {
+        router.replace('/profile');
+        return;
+      }
+
+      refreshNutritionState();
+      setIsReady(true);
+    };
+
+    initPage();
+  }, [router, refreshNutritionState]);
+
+  const showToast = (message: string) => {
+    setToastMsg(message);
+    setTimeout(() => setToastMsg(null), 4000);
+  };
+
+  const handleAnalyzeImage = async (dataUrl: string, mimeType: string) => {
+    setIsAnalyzing(true);
+    setErrorMsg(null);
+    setAiConfigMissing(false);
+
+    try {
+      const res = await fetch('/api/food/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64: dataUrl,
+          mimeType,
+        }),
+      });
+
+      const json = await res.json();
+
+      if (!res.ok || !json?.success) {
+        if (json?.code === 'AI_NOT_CONFIGURED') {
+          setAiConfigMissing(true);
+        }
+        setErrorMsg(json?.error || 'Failed to analyze food image.');
+        setScannerOpen(false);
+        setPendingUploadPreview(null);
+        return;
+      }
+
+      const analysis: FoodAnalysisResult = json.data;
+      setActiveImagePreview(dataUrl);
+      setActiveAnalysis(analysis);
+      setScannerOpen(false);
+      setPendingUploadPreview(null);
+
+      if (analysis.status === 'analyzed') {
+        const thumb = await createThumbnailDataUrl(dataUrl, 240);
+        const profile = LocalStore.getProfile();
+        LocalStore.addRecentFoodScan({
+          id: analysis.id,
+          user_id: profile.id || 'local-user',
+          image_thumbnail: thumb,
+          analysis,
+          created_at: new Date().toISOString(),
+        });
+        refreshNutritionState();
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Network error while contacting AI Food Analyzer.');
+      setScannerOpen(false);
+      setPendingUploadPreview(null);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleConfirmFoods = async (
+    confirmedFoods: { name: string; weightGrams: number; portionLabel?: string }[]
+  ) => {
+    setIsAnalyzing(true);
+    setErrorMsg(null);
+
+    try {
+      const res = await fetch('/api/food/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmedFoods }),
+      });
+
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        setErrorMsg(json?.error || 'Could not look up nutrition for confirmed foods.');
+        return;
+      }
+
+      const analysis: FoodAnalysisResult = json.data;
+      setActiveAnalysis(analysis);
+
+      const thumb = activeImagePreview
+        ? await createThumbnailDataUrl(activeImagePreview, 240)
+        : null;
+      const profile = LocalStore.getProfile();
+      LocalStore.addRecentFoodScan({
+        id: analysis.id,
+        user_id: profile.id || 'local-user',
+        image_thumbnail: thumb,
+        analysis,
+        created_at: new Date().toISOString(),
+      });
+      refreshNutritionState();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to analyze confirmed foods.');
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleUploadFromDashboard = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setErrorMsg(null);
+    setAiConfigMissing(false);
+
+    try {
+      const optimized = await optimizeImageFileToDataUrl(file, 1280, 0.85);
+      // Open preview in scanner modal with Retake & Analyze Food buttons
+      setPendingUploadPreview(optimized);
+      setScannerOpen(true);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Invalid image upload.');
+    }
+  };
+
+  const handleSaveToTracker = async (
+    mealType: MealType,
+    adjustedWeightGrams: number,
+    adjustedTotals: NutrientBreakdown
+  ) => {
+    if (!activeAnalysis) return;
+    setIsSavingLog(true);
+
+    try {
+      const baseWeight =
+        activeAnalysis.total_weight_grams > 0 ? activeAnalysis.total_weight_grams : 100;
+      const multiplier = Math.round((adjustedWeightGrams / baseWeight) * 100) / 100;
+      const per100g = computePer100gBreakdown(adjustedTotals, adjustedWeightGrams);
+      const thumb = activeImagePreview
+        ? await createThumbnailDataUrl(activeImagePreview, 200)
+        : null;
+
+      const payload = {
+        meal_type: mealType,
+        food_name: activeAnalysis.meal_title,
+        portion_label: `${adjustedWeightGrams} g`,
+        base_weight_grams: baseWeight,
+        weight_grams: adjustedWeightGrams,
+        portion_multiplier: multiplier,
+        totals: adjustedTotals,
+        per_100g: per100g,
+        item_breakdowns: activeAnalysis.item_breakdowns,
+        nutrition_sources: activeAnalysis.nutrition_sources,
+        image_thumbnail: thumb,
+        logged_at: new Date().toISOString(),
+      };
+
+      let savedId: string | undefined;
+      try {
+        const res = await fetch('/api/food/logs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json?.data?.id) savedId = json.data.id;
+        }
+      } catch {}
+
+      LocalStore.addFoodLog({
+        ...payload,
+        ...(savedId ? { id: savedId } : {}),
+      });
+
+      refreshNutritionState();
+      showToast(`Saved ${activeAnalysis.meal_title} to ${mealType}!`);
+    } finally {
+      setIsSavingLog(false);
+    }
+  };
+
+  const handleUpdatePortion = async (
+    id: string,
+    newWeightGrams: number,
+    mealType: MealType
+  ) => {
+    const updated = LocalStore.updateFoodLogPortion(id, newWeightGrams, mealType);
+    if (!updated) return;
+
+    try {
+      await fetch(`/api/food/logs/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          weight_grams: updated.weight_grams,
+          portion_multiplier: updated.portion_multiplier,
+          totals: updated.totals,
+          meal_type: updated.meal_type,
+        }),
+      });
+    } catch {}
+
+    refreshNutritionState();
+    showToast('Portion size updated.');
+  };
+
+  const handleDeleteFoodLog = async (id: string) => {
+    try {
+      await fetch(`/api/food/logs/${id}`, { method: 'DELETE' });
+    } catch {}
+    LocalStore.deleteFoodLog(id);
+    refreshNutritionState();
+    showToast('Food entry removed.');
+  };
+
+  const handleUpdateProteinTarget = (newTarget: number) => {
+    LocalStore.setDailyProteinTarget(newTarget);
+    refreshNutritionState();
+    showToast(`Daily protein goal updated to ${newTarget} g.`);
+  };
+
+  const handleOpenRecentScan = (scan: FoodScanRecord) => {
+    setActiveAnalysis(scan.analysis);
+    setActiveImagePreview(scan.image_thumbnail || null);
+    setErrorMsg(null);
+    window.scrollTo({ top: 320, behavior: 'smooth' });
+  };
+
+  if (!isReady) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center text-slate-400 text-sm">
+        Loading AI Food Scanner...
+      </div>
+    );
+  }
+
+  const todayLogs = foodLogs.filter((l) => {
+    try {
+      return new Date(l.logged_at).toISOString().split('T')[0] === todaySummary.date;
+    } catch {
+      return false;
+    }
+  });
+
+  const proteinPct = Math.min(
+    100,
+    Math.round((todaySummary.protein_g / Math.max(1, todaySummary.daily_protein_target)) * 100)
+  );
+  const caloriePct = Math.min(
+    100,
+    Math.round((todaySummary.calories_kcal / Math.max(1, todaySummary.daily_calorie_target)) * 100)
+  );
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
+      {/* Toast Notification */}
+      {toastMsg && (
+        <div className="fixed top-20 right-6 z-50 p-4 rounded-2xl bg-emerald-950 border border-emerald-500 text-emerald-300 shadow-2xl flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+          <span className="text-xs sm:text-sm font-semibold">{toastMsg}</span>
+        </div>
+      )}
+
+      {/* Hidden File Input for Dashboard Upload */}
+      <input
+        ref={uploadInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={handleUploadFromDashboard}
+        className="hidden"
+      />
+
+      {/* 1. Food Scanner Dashboard Hero */}
+      <div className="rounded-3xl bg-gradient-to-br from-[#8B5CF6]/20 via-[#202D49] to-[#151F35] border border-[#34415E] hover:border-[#06D6C7]/50 transition-colors p-6 sm:p-8 shadow-glass space-y-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#06D6C7]/15 to-[#8B5CF6]/20 border border-[#06D6C7]/40 text-[#06D6C7] text-xs font-bold">
+              <ScanLine className="w-3.5 h-3.5 text-[#8B5CF6]" />
+              <span>Smart Nutrition Analyzer</span>
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-extrabold text-[#F8FAFC] font-heading tracking-tight">
+              AI Food Scanner
+            </h1>
+            <p className="text-[#AAB5CC] text-sm sm:text-base">
+              Scan your food. Understand your nutrition. Improve your health.
+            </p>
+
+            {/* Primary Scanner Actions */}
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingUploadPreview(null);
+                  setScannerOpen(true);
+                }}
+                className="btn-neon-primary px-7 py-4 rounded-2xl font-extrabold text-sm flex items-center gap-2.5"
+              >
+                <Camera className="w-5 h-5" />
+                <span>Scan Food</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => uploadInputRef.current?.click()}
+                className="px-5 py-4 rounded-2xl bg-[#151F35] hover:bg-[#202D49] text-[#F8FAFC] font-bold text-sm border border-[#34415E] hover:border-[#06D6C7]/60 flex items-center gap-2 transition-all"
+              >
+                <Upload className="w-4 h-4 text-[#06D6C7]" />
+                <span>Upload Food Image</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Today's Protein & Calorie Quick Summary */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3.5 w-full lg:w-80 shrink-0">
+            <div className="p-4 rounded-2xl bg-[#101629]/80 border border-[#06D6C7]/40 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#AAB5CC] font-semibold flex items-center gap-1.5">
+                  <Dumbbell className="w-4 h-4 text-[#06D6C7]" />
+                  Today&apos;s Protein
+                </span>
+                <span className="text-[#06D6C7] font-extrabold">{proteinPct}%</span>
+              </div>
+              <div className="flex items-baseline justify-between">
+                <span className="text-2xl font-black text-[#F8FAFC] font-heading">
+                  {todaySummary.protein_g.toFixed(1)} g
+                </span>
+                <span className="text-xs text-[#AAB5CC]">
+                  / {todaySummary.daily_protein_target} g goal
+                </span>
+              </div>
+              <div className="w-full h-2 rounded-full bg-[#151F35] overflow-hidden border border-[#34415E]/60">
+                <div
+                  className="h-full bg-gradient-to-r from-[#06D6C7] to-[#8B5CF6] rounded-full transition-all duration-500"
+                  style={{ width: `${proteinPct}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#101629]/80 border border-[#A3E635]/40 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#AAB5CC] font-semibold flex items-center gap-1.5">
+                  <Flame className="w-4 h-4 text-[#FF6685]" />
+                  Today&apos;s Calories
+                </span>
+                <span className="text-[#A3E635] font-extrabold">{caloriePct}%</span>
+              </div>
+              <div className="flex items-baseline justify-between">
+                <span className="text-2xl font-black text-[#F8FAFC] font-heading">
+                  {todaySummary.calories_kcal} kcal
+                </span>
+                <span className="text-xs text-[#AAB5CC]">
+                  / {todaySummary.daily_calorie_target} kcal
+                </span>
+              </div>
+              <div className="w-full h-2 rounded-full bg-[#151F35] overflow-hidden border border-[#34415E]/60">
+                <div
+                  className="h-full bg-gradient-to-r from-[#A3E635] to-[#06D6C7] rounded-full transition-all duration-500"
+                  style={{ width: `${caloriePct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Error / AI Key Configuration Alert */}
+      {errorMsg && (
+        <div className="rounded-2xl glass-panel border border-rose-500/40 p-5 space-y-3">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <h3 className="text-sm font-bold text-rose-300">
+                {aiConfigMissing
+                  ? 'Multimodal AI API Key Required'
+                  : 'Food Analysis Issue'}
+              </h3>
+              <p className="text-xs text-slate-300 leading-relaxed">{errorMsg}</p>
+            </div>
+          </div>
+
+          {aiConfigMissing && (
+            <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 space-y-1.5">
+              <div className="font-bold text-emerald-400 flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5" />
+                Server Environment Configuration
+              </div>
+              <p>
+                Add <code className="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">GEMINI_API_KEY</code>{' '}
+                (or <code className="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">OPENAI_API_KEY</code>) and
+                optionally{' '}
+                <code className="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">USDA_FDC_API_KEY</code>{' '}
+                to <code className="px-1.5 py-0.5 rounded bg-slate-800 text-white">.env.local</code> (and your
+                Vercel Project Environment Variables), then restart the server.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Recently Scanned Foods */}
+      <div className="rounded-3xl glass-panel border border-[#34415E] p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-extrabold text-[#F8FAFC] font-heading flex items-center gap-2">
+            <History className="w-4 h-4 text-[#06D6C7]" />
+            Recently Scanned Foods
+          </h2>
+          <span className="text-xs text-[#AAB5CC]">{recentScans.length} saved scans</span>
+        </div>
+
+        {recentScans.length === 0 ? (
+          <div className="py-6 text-center text-xs text-[#AAB5CC]">
+            No foods scanned yet. Tap <strong className="text-[#06D6C7]">Scan Food</strong> or{' '}
+            <strong className="text-[#F8FAFC]">Upload Food Image</strong> above to analyze your first meal.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {recentScans.slice(0, 8).map((scan) => {
+              const cals = scan.analysis.totals.macronutrients.calories_kcal;
+              const prot = scan.analysis.totals.macronutrients.protein_g;
+              return (
+                <button
+                  key={scan.id}
+                  type="button"
+                  onClick={() => handleOpenRecentScan(scan)}
+                  className="text-left p-3.5 rounded-2xl bg-[#151F35]/90 hover:bg-[#202D49] border border-[#34415E] hover:border-[#06D6C7]/55 transition-all flex items-center gap-3 group hover:-translate-y-0.5"
+                >
+                  {scan.image_thumbnail ? (
+                    <img
+                      src={scan.image_thumbnail}
+                      alt={scan.analysis.meal_title}
+                      className="w-12 h-12 rounded-xl object-cover border border-[#34415E] shrink-0"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#06D6C7]/20 to-[#8B5CF6]/20 border border-[#06D6C7]/40 text-[#06D6C7] flex items-center justify-center shrink-0">
+                      <Sparkles className="w-5 h-5" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-[#F8FAFC] group-hover:text-[#06D6C7] truncate">
+                      {scan.analysis.meal_title}
+                    </p>
+                    <p className="text-[11px] text-[#AAB5CC]">
+                      {cals !== null ? `${Math.round(cals)} kcal` : 'Cal: N/A'} •{' '}
+                      <span className="text-[#A3E635] font-semibold">
+                        {prot !== null ? `${prot.toFixed(1)} g P` : 'P: N/A'}
+                      </span>
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Active Scanned Food Nutrition Report */}
+      {activeAnalysis && (
+        <NutritionReportPanel
+          analysis={activeAnalysis}
+          imagePreview={activeImagePreview}
+          todayProteinConsumed={todaySummary.protein_g}
+          dailyProteinTarget={dailyProteinTarget}
+          onUpdateProteinTarget={handleUpdateProteinTarget}
+          onConfirmFoods={handleConfirmFoods}
+          onSaveToTracker={handleSaveToTracker}
+          isSubmittingConfirmation={isAnalyzing}
+          isSavingLog={isSavingLog}
+        />
+      )}
+
+      {/* Visual Nutrition Dashboard (Charts & Vitamins/Minerals) */}
+      <NutritionCharts
+        todaySummary={todaySummary}
+        weeklySummary={weeklySummary}
+        todayLogs={todayLogs}
+      />
+
+      {/* Daily Food Tracker */}
+      <DailyFoodTracker
+        logs={foodLogs}
+        onUpdatePortion={handleUpdatePortion}
+        onDeleteLog={handleDeleteFoodLog}
+      />
+
+      {/* Live Camera Scanner Modal */}
+      <CameraScannerModal
+        isOpen={scannerOpen}
+        onClose={() => {
+          setScannerOpen(false);
+          setPendingUploadPreview(null);
+        }}
+        onAnalyzeImage={handleAnalyzeImage}
+        isAnalyzing={isAnalyzing}
+        initialCapturedImage={pendingUploadPreview}
+      />
+    </div>
+  );
+}

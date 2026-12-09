@@ -74,6 +74,7 @@ export const INITIAL_EXERCISES: Exercise[] = [
     ],
     calories_per_minute_est: 7.2,
     image_url: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?w=800&auto=format&fit=crop&q=80',
+    video_url: '/videos/pushups.webm',
     sdg_alignment_note: 'Promotes upper body musculoskeletal strength without gym equipment (SDG 3.4).'
   },
   {
@@ -100,6 +101,7 @@ export const INITIAL_EXERCISES: Exercise[] = [
     ],
     calories_per_minute_est: 7.8,
     image_url: 'https://images.unsplash.com/photo-1599058945522-28d584b6f0ff?w=800&auto=format&fit=crop&q=80',
+    video_url: '/videos/pike-pushups.webm',
     sdg_alignment_note: 'Builds functional overhead mobility and joint resilience.'
   },
   {
@@ -125,6 +127,7 @@ export const INITIAL_EXERCISES: Exercise[] = [
     ],
     calories_per_minute_est: 8.4,
     image_url: 'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?w=800&auto=format&fit=crop&q=80',
+    video_url: '/videos/diamond-pushups.webm',
     sdg_alignment_note: 'Enhances forearm, tricep, and core stabilization.'
   },
   {
@@ -150,6 +153,7 @@ export const INITIAL_EXERCISES: Exercise[] = [
     ],
     calories_per_minute_est: 5.2,
     image_url: 'https://images.unsplash.com/photo-1566241142559-40e1dab266c6?w=800&auto=format&fit=crop&q=80',
+    video_url: '/videos/plank.webm',
     sdg_alignment_note: 'Prevents chronic lower back pain and improves sedentary posture.'
   },
   {
@@ -176,6 +180,7 @@ export const INITIAL_EXERCISES: Exercise[] = [
     ],
     calories_per_minute_est: 7.0,
     image_url: 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=800&auto=format&fit=crop&q=80',
+    video_url: '/videos/bicycle-crunches.webm',
     sdg_alignment_note: 'Enhances rotational torque and spinal mobility.'
   },
   {
@@ -201,7 +206,35 @@ export const INITIAL_EXERCISES: Exercise[] = [
     ],
     calories_per_minute_est: 10.5,
     image_url: 'https://images.unsplash.com/photo-1434682881908-b43d0467b798?w=800&auto=format&fit=crop&q=80',
+    video_url: '/videos/mountain-climbers.webm',
     sdg_alignment_note: 'Dual benefit of core strengthening and aerobic fitness.'
+  },
+  {
+    id: 'e0000000-0000-0000-0000-000000000012',
+    category_id: 'c0000000-0000-0000-0000-000000000002',
+    name: 'Standard Abdominal Sit-ups',
+    slug: 'sit-ups',
+    description: 'Classic abdominal conditioning movement targeting full rectus abdominis flexion and hip flexors.',
+    difficulty: 'beginner',
+    target_muscles: ['Rectus Abdominis', 'Hip Flexors', 'Obliques', 'Lower Back'],
+    met_multiplier: 5.0,
+    recommended_reps: 20,
+    recommended_sets: 3,
+    recommended_duration_seconds: 45,
+    instructions: [
+      'Lie flat on your back with knees bent at 90 degrees and feet flat on the floor.',
+      'Place your fingertips behind your ears or cross arms over your chest.',
+      'Engage your abdominal muscles and lift your upper torso all the way up toward your knees.',
+      'Slowly lower back down to the starting position under control.'
+    ],
+    form_tips: [
+      'Avoid yanking or pulling on your neck.',
+      'Keep your feet planted on the floor throughout the movement.'
+    ],
+    calories_per_minute_est: 6.5,
+    image_url: 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=800&auto=format&fit=crop&q=80',
+    video_url: '/videos/situps.webm',
+    sdg_alignment_note: 'Strengthens abdominal wall for spinal stability and core posture.'
   },
   {
     id: 'e0000000-0000-0000-0000-000000000007',
@@ -227,6 +260,7 @@ export const INITIAL_EXERCISES: Exercise[] = [
     ],
     calories_per_minute_est: 6.8,
     image_url: 'https://images.unsplash.com/photo-1574680096145-d05b474e2155?w=800&auto=format&fit=crop&q=80',
+    video_url: '/videos/squats.webm',
     sdg_alignment_note: 'Reinforces daily functional mobility, knee, and hip longevity.'
   },
   {
@@ -252,6 +286,7 @@ export const INITIAL_EXERCISES: Exercise[] = [
     ],
     calories_per_minute_est: 11.5,
     image_url: 'https://images.unsplash.com/photo-1517838277536-f5f99be501cd?w=800&auto=format&fit=crop&q=80',
+    video_url: '/videos/jump-squats.webm',
     sdg_alignment_note: 'Stimulates bone mineral density through weight-bearing impact.'
   },
   {
@@ -277,6 +312,7 @@ export const INITIAL_EXERCISES: Exercise[] = [
     ],
     calories_per_minute_est: 6.9,
     image_url: 'https://images.unsplash.com/photo-1518611012118-696072aa579a?w=800&auto=format&fit=crop&q=80',
+    video_url: '/videos/lunges.webm',
     sdg_alignment_note: 'Corrects left-right muscular imbalances and protects joints.'
   },
   {
@@ -302,6 +338,7 @@ export const INITIAL_EXERCISES: Exercise[] = [
     ],
     calories_per_minute_est: 13.0,
     image_url: 'https://images.unsplash.com/photo-1601422407692-ec4eeec1d9b3?w=800&auto=format&fit=crop&q=80',
+    video_url: '/videos/burpees.webm',
     sdg_alignment_note: 'Rapidly triggers VO2 max improvement and metabolic efficiency.'
   },
   {
@@ -327,6 +364,7 @@ export const INITIAL_EXERCISES: Exercise[] = [
     ],
     calories_per_minute_est: 8.5,
     image_url: 'https://images.unsplash.com/photo-1476480862126-209bfaa8edc8?w=800&auto=format&fit=crop&q=80',
+    video_url: '/videos/jumping-jacks.webm',
     sdg_alignment_note: 'Zero-barrier aerobic exercise accessible to all age groups.'
   }
 ];

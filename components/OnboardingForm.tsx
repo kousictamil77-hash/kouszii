@@ -66,6 +66,7 @@ export function OnboardingForm() {
       gender,
       daily_calorie_goal: dailyCalorieGoal,
       daily_goal_minutes: 30, // Default active minutes
+      profile_completed: true,
     });
     router.push('/dashboard');
   };
@@ -144,7 +145,7 @@ export function OnboardingForm() {
 
           <button
             onClick={handleCalculate}
-            className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-dark-bg font-extrabold text-xs shadow-glow-emerald flex items-center justify-center gap-2 transition-all hover:scale-102 mt-4"
+            className="btn-neon-primary w-full py-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-2 mt-4"
           >
             Calculate Goals
             <Calculator className="w-4 h-4" />
@@ -169,7 +170,7 @@ export function OnboardingForm() {
 
           <button
             onClick={handleNextToRoutine}
-            className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-dark-bg font-extrabold text-xs shadow-glow-emerald flex items-center justify-center gap-2 transition-all hover:scale-102"
+            className="btn-neon-primary w-full py-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-2"
           >
             See My Routine
             <ArrowRight className="w-4 h-4" />
@@ -194,7 +195,7 @@ export function OnboardingForm() {
 
           <button
             onClick={handleComplete}
-            className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-dark-bg font-extrabold text-xs shadow-glow-emerald flex items-center justify-center gap-2 transition-all hover:scale-102"
+            className="btn-neon-primary w-full py-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-2"
           >
             Start My Journey
             <PlayCircle className="w-4 h-4" />

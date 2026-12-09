@@ -6,6 +6,7 @@ import { INITIAL_CATEGORIES, INITIAL_EXERCISES } from '@/lib/mockData';
 import { ExerciseCard } from '@/components/ExerciseCard';
 import { ExerciseDetailModal } from '@/components/ExerciseDetailModal';
 import { ActiveWorkoutSession } from '@/components/ActiveWorkoutSession';
+import { AddExerciseModal } from '@/components/AddExerciseModal';
 import { 
   Search, 
   Filter, 
@@ -30,6 +31,7 @@ export default function ExercisesPage() {
   const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
   const [detailModalOpen, setDetailModalOpen] = useState<boolean>(false);
   const [activeSessionExercise, setActiveSessionExercise] = useState<Exercise | null>(null);
+  const [addModalOpen, setAddModalOpen] = useState<boolean>(false);
 
   // Fetch exercises and categories from API with fallback
   useEffect(() => {
@@ -103,37 +105,47 @@ export default function ExercisesPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
       
       {/* Header */}
-      <div className="space-y-3">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
-          <Dumbbell className="w-3.5 h-3.5" />
-          <span>Equipment-Free Calisthenics Index</span>
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="space-y-2">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#06D6C7]/15 to-[#8B5CF6]/20 border border-[#06D6C7]/40 text-[#06D6C7] text-xs font-bold">
+            <Dumbbell className="w-3.5 h-3.5 text-[#8B5CF6]" />
+            <span>Equipment-Free Calisthenics Index</span>
+          </div>
+
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#F8FAFC] font-heading">
+            Exercise Directory
+          </h1>
+
+          <p className="text-[#AAB5CC] text-sm max-w-2xl">
+            Browse our curated catalog of bodyweight movements with interactive video demonstrations. Filter by muscle group, difficulty, or search specific techniques.
+          </p>
         </div>
 
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-white font-heading">
-          Exercise Directory
-        </h1>
-
-        <p className="text-slate-400 text-sm max-w-2xl">
-          Browse our curated catalog of bodyweight movements. Filter by target muscle group, skill difficulty, or search specific techniques.
-        </p>
+        <button
+          onClick={() => setAddModalOpen(true)}
+          className="btn-neon-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold shrink-0"
+        >
+          <Plus className="w-4 h-4 stroke-[3]" />
+          <span>Add Custom Exercise</span>
+        </button>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="space-y-4 rounded-3xl glass-panel border border-slate-800 p-5 sm:p-6">
+      <div className="space-y-4 rounded-3xl glass-panel border border-[#34415E] p-5 sm:p-6">
         {/* Search row */}
         <div className="relative">
-          <Search className="w-4 h-4 text-slate-500 absolute left-4 top-3.5" />
+          <Search className="w-4 h-4 text-[#AAB5CC] absolute left-4 top-3.5" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search exercises by name, muscle (e.g. Quads, Triceps, Abs)..."
-            className="w-full pl-11 pr-4 py-3 rounded-2xl bg-slate-900/90 border border-slate-700/80 text-white text-xs sm:text-sm focus:outline-none focus:border-emerald-500 transition-colors"
+            className="w-full pl-11 pr-4 py-3 rounded-2xl bg-[#151F35] border border-[#34415E] text-[#F8FAFC] text-xs sm:text-sm focus:outline-none transition-colors"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-4 top-3 text-xs text-slate-400 hover:text-white"
+              className="absolute right-4 top-3 text-xs text-[#AAB5CC] hover:text-[#F8FAFC]"
             >
               Clear
             </button>
@@ -144,10 +156,10 @@ export default function ExercisesPage() {
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button
             onClick={() => setSelectedCategory('all')}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all border ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all border ${
               selectedCategory === 'all'
-                ? 'bg-emerald-500 text-dark-bg border-emerald-400 font-bold shadow-sm'
-                : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700'
+                ? 'btn-neon-primary border-transparent'
+                : 'bg-[#151F35] text-[#AAB5CC] border-[#34415E] hover:text-[#F8FAFC] hover:border-[#06D6C7]/50'
             }`}
           >
             All Categories ({INITIAL_EXERCISES.length})
@@ -160,10 +172,10 @@ export default function ExercisesPage() {
               <button
                 key={cat.id}
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all border ${
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all border ${
                   isSelected
-                    ? 'bg-emerald-500 text-dark-bg border-emerald-400 font-bold shadow-sm'
-                    : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700'
+                    ? 'btn-neon-primary border-transparent'
+                    : 'bg-[#151F35] text-[#AAB5CC] border-[#34415E] hover:text-[#F8FAFC] hover:border-[#06D6C7]/50'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -174,17 +186,17 @@ export default function ExercisesPage() {
         </div>
 
         {/* Difficulty Sub-Filter */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800/80 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#34415E]/80 text-xs">
           <div className="flex items-center gap-2">
-            <span className="text-slate-400 font-semibold">Difficulty:</span>
+            <span className="text-[#AAB5CC] font-semibold">Difficulty:</span>
             {(['all', 'beginner', 'intermediate', 'advanced'] as const).map((diff) => (
               <button
                 key={diff}
                 onClick={() => setSelectedDifficulty(diff)}
-                className={`px-3 py-1 rounded-lg font-medium capitalize transition-colors ${
+                className={`px-3 py-1 rounded-lg font-semibold capitalize transition-colors ${
                   selectedDifficulty === diff
-                    ? 'bg-slate-700 text-white font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#8B5CF6]/25 text-[#F8FAFC] border border-[#8B5CF6]/50 font-bold'
+                    : 'text-[#AAB5CC] hover:text-[#F8FAFC]'
                 }`}
               >
                 {diff}
@@ -195,7 +207,7 @@ export default function ExercisesPage() {
           {(selectedCategory !== 'all' || selectedDifficulty !== 'all' || searchQuery) && (
             <button
               onClick={resetFilters}
-              className="flex items-center gap-1 text-slate-400 hover:text-emerald-400 transition-colors text-xs font-semibold"
+              className="flex items-center gap-1 text-[#AAB5CC] hover:text-[#06D6C7] transition-colors text-xs font-semibold"
             >
               <RotateCcw className="w-3 h-3" /> Reset Filters
             </button>
@@ -234,6 +246,15 @@ export default function ExercisesPage() {
 
 
       {/* Modals */}
+      <AddExerciseModal
+        isOpen={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        categories={categories}
+        onExerciseAdded={(newEx) => {
+          setExercises((prev) => [newEx, ...prev]);
+        }}
+      />
+
       <ExerciseDetailModal
         exercise={selectedExercise}
         isOpen={detailModalOpen}

@@ -3,29 +3,171 @@
 // Seamless fallback between Supabase and Local Demo Storage
 // ==========================================
 
-import { ProgressLog, UserProfile, Exercise, DashboardStats, CategoryBreakdownStat, DailyActivityStat } from './types';
+import {
+  ProgressLog,
+  UserProfile,
+  Exercise,
+  DashboardStats,
+  CategoryBreakdownStat,
+  DailyActivityStat,
+  FoodLogEntry,
+  FoodScanRecord,
+  DailyNutritionSummary,
+  WeeklyNutritionDay,
+  MealType,
+} from './types';
 import { DEMO_PROGRESS_LOGS, DEMO_USER_PROFILE, INITIAL_CATEGORIES, INITIAL_EXERCISES } from './mockData';
 import { calculateWorkoutStreak } from './calculations';
+import { scaleNutrientBreakdown } from './nutrition/scaling';
 
+const CURRENT_USER_KEY = 'hw_current_user_email_v2';
 const LOGS_KEY = 'hw_smart_fitness_logs_v1';
 const PROFILE_KEY = 'hw_smart_fitness_profile_v1';
+const FOOD_LOGS_KEY = 'hw_smart_fitness_food_logs_v1';
+const FOOD_SCANS_KEY = 'hw_smart_fitness_food_scans_v1';
+const USER_CHANGED_EVENT = 'hw-user-changed';
+
+function createEmptyProfile(email: string = '', fullName: string = ''): UserProfile {
+  return {
+    id: `user-${Date.now()}`,
+    email,
+    full_name: fullName,
+    avatar_url: null,
+    weight_kg: 70,
+    height_cm: 175,
+    age: 25,
+    gender: 'male',
+    fitness_level: 'beginner',
+    daily_goal_minutes: 30,
+    daily_calorie_goal: 2000,
+    daily_protein_goal: 90,
+    current_streak: 0,
+    last_workout_date: null,
+    total_calories_burned: 0,
+    total_workouts: 0,
+    total_active_seconds: 0,
+    profile_completed: false,
+    created_at: new Date().toISOString(),
+  };
+}
+
+function notifyUserChanged(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(USER_CHANGED_EVENT));
+  }
+}
 
 export const LocalStore = {
+  // Get active user email if any
+  getCurrentUserEmail(): string | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      return localStorage.getItem(CURRENT_USER_KEY);
+    } catch {
+      return null;
+    }
+  },
+
+  hasActiveUser(): boolean {
+    return Boolean(this.getCurrentUserEmail());
+  },
+
+  isProfileSetupCompleted(): boolean {
+    if (typeof window === 'undefined') return false;
+    if (!this.hasActiveUser()) return false;
+    return Boolean(this.getProfile().profile_completed);
+  },
+
+  // Set active user and initialize clean profile if new user
+  setCurrentUser(email: string | null, fullName?: string | null, isSignUp: boolean = false): void {
+    if (typeof window === 'undefined') return;
+    try {
+      if (!email) {
+        localStorage.removeItem(CURRENT_USER_KEY);
+        localStorage.removeItem(PROFILE_KEY);
+        localStorage.removeItem(LOGS_KEY);
+        localStorage.removeItem(FOOD_LOGS_KEY);
+        localStorage.removeItem(FOOD_SCANS_KEY);
+        notifyUserChanged();
+        return;
+      }
+
+      const cleanEmail = email.toLowerCase().trim();
+      localStorage.setItem(CURRENT_USER_KEY, cleanEmail);
+
+      const userProfileKey = `hw_profile_v2_${cleanEmail}`;
+      const userLogsKey = `hw_logs_v2_${cleanEmail}`;
+
+      const existingProfile = localStorage.getItem(userProfileKey);
+
+      if (!existingProfile || isSignUp) {
+        const name = fullName?.trim() || cleanEmail.split('@')[0];
+        const freshProfile = createEmptyProfile(cleanEmail, name);
+
+        localStorage.setItem(userProfileKey, JSON.stringify(freshProfile));
+        localStorage.setItem(userLogsKey, JSON.stringify([]));
+
+        // Sync legacy keys
+        localStorage.setItem(PROFILE_KEY, JSON.stringify(freshProfile));
+        localStorage.setItem(LOGS_KEY, JSON.stringify([]));
+      } else {
+        // Restore existing user profile to active legacy keys
+        const profileObj: UserProfile = JSON.parse(existingProfile);
+        if (!profileObj.full_name && fullName?.trim()) {
+          profileObj.full_name = fullName.trim();
+          localStorage.setItem(userProfileKey, JSON.stringify(profileObj));
+        }
+        localStorage.setItem(PROFILE_KEY, JSON.stringify(profileObj));
+
+        const userLogs = localStorage.getItem(userLogsKey);
+        if (userLogs) {
+          localStorage.setItem(LOGS_KEY, JSON.stringify(JSON.parse(userLogs)));
+        } else {
+          localStorage.setItem(userLogsKey, JSON.stringify([]));
+          localStorage.setItem(LOGS_KEY, JSON.stringify([]));
+        }
+      }
+
+      notifyUserChanged();
+    } catch {}
+  },
+
   // Get Profile
   getProfile(): UserProfile {
     if (typeof window === 'undefined') return DEMO_USER_PROFILE;
     try {
-      const stored = localStorage.getItem(PROFILE_KEY);
-      if (stored) return JSON.parse(stored);
+      const activeEmail = this.getCurrentUserEmail();
+      if (activeEmail) {
+        const userProfileKey = `hw_profile_v2_${activeEmail.toLowerCase().trim()}`;
+        const storedUser = localStorage.getItem(userProfileKey);
+        if (storedUser) return JSON.parse(storedUser);
+        return createEmptyProfile(activeEmail, activeEmail.split('@')[0]);
+      }
+
+      return createEmptyProfile('', '');
     } catch {}
-    return DEMO_USER_PROFILE;
+    return createEmptyProfile('', '');
   },
 
   // Save Profile
   saveProfile(profile: UserProfile): void {
     if (typeof window === 'undefined') return;
     try {
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      const activeEmail = this.getCurrentUserEmail() || profile.email;
+      if (activeEmail) {
+        const cleanEmail = activeEmail.toLowerCase().trim();
+        const normalizedProfile: UserProfile = {
+          ...profile,
+          email: cleanEmail,
+        };
+        const userProfileKey = `hw_profile_v2_${cleanEmail}`;
+        localStorage.setItem(userProfileKey, JSON.stringify(normalizedProfile));
+        localStorage.setItem(CURRENT_USER_KEY, cleanEmail);
+        localStorage.setItem(PROFILE_KEY, JSON.stringify(normalizedProfile));
+      } else {
+        localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      }
+      notifyUserChanged();
     } catch {}
   },
 
@@ -33,16 +175,33 @@ export const LocalStore = {
   getLogs(): ProgressLog[] {
     if (typeof window === 'undefined') return DEMO_PROGRESS_LOGS;
     try {
-      const stored = localStorage.getItem(LOGS_KEY);
-      if (stored) {
-        return JSON.parse(stored);
+      const activeEmail = this.getCurrentUserEmail();
+      if (activeEmail) {
+        const userLogsKey = `hw_logs_v2_${activeEmail.toLowerCase().trim()}`;
+        const storedUserLogs = localStorage.getItem(userLogsKey);
+        if (storedUserLogs) {
+          return JSON.parse(storedUserLogs);
+        }
+        return [];
       }
-      // Initialize with demo logs
-      localStorage.setItem(LOGS_KEY, JSON.stringify(DEMO_PROGRESS_LOGS));
-      return DEMO_PROGRESS_LOGS;
+
+      return [];
     } catch {
-      return DEMO_PROGRESS_LOGS;
+      return [];
     }
+  },
+
+  // Save logs helper
+  saveLogs(logs: ProgressLog[]): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const activeEmail = this.getCurrentUserEmail();
+      if (activeEmail) {
+        const userLogsKey = `hw_logs_v2_${activeEmail.toLowerCase().trim()}`;
+        localStorage.setItem(userLogsKey, JSON.stringify(logs));
+      }
+      localStorage.setItem(LOGS_KEY, JSON.stringify(logs));
+    } catch {}
   },
 
   // Add new workout log
@@ -55,11 +214,7 @@ export const LocalStore = {
     };
 
     const updatedLogs = [createdLog, ...logs];
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(LOGS_KEY, JSON.stringify(updatedLogs));
-      } catch {}
-    }
+    this.saveLogs(updatedLogs);
 
     // Auto-update profile stats
     const profile = this.getProfile();
@@ -68,9 +223,9 @@ export const LocalStore = {
 
     const updatedProfile: UserProfile = {
       ...profile,
-      total_workouts: profile.total_workouts + 1,
-      total_calories_burned: Math.round((profile.total_calories_burned + createdLog.calories_burned) * 10) / 10,
-      total_active_seconds: profile.total_active_seconds + createdLog.duration_seconds,
+      total_workouts: (profile.total_workouts || 0) + 1,
+      total_calories_burned: Math.round(((profile.total_calories_burned || 0) + createdLog.calories_burned) * 10) / 10,
+      total_active_seconds: (profile.total_active_seconds || 0) + createdLog.duration_seconds,
       current_streak: newStreak,
       last_workout_date: new Date(createdLog.completed_at).toISOString().split('T')[0],
       updated_at: new Date().toISOString(),
@@ -87,11 +242,7 @@ export const LocalStore = {
     if (!target) return false;
 
     const filtered = logs.filter((l) => l.id !== id);
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(LOGS_KEY, JSON.stringify(filtered));
-      } catch {}
-    }
+    this.saveLogs(filtered);
 
     // Update profile
     const profile = this.getProfile();
@@ -100,9 +251,9 @@ export const LocalStore = {
 
     const updatedProfile: UserProfile = {
       ...profile,
-      total_workouts: Math.max(0, profile.total_workouts - 1),
-      total_calories_burned: Math.max(0, Math.round((profile.total_calories_burned - target.calories_burned) * 10) / 10),
-      total_active_seconds: Math.max(0, profile.total_active_seconds - target.duration_seconds),
+      total_workouts: Math.max(0, (profile.total_workouts || 0) - 1),
+      total_calories_burned: Math.max(0, Math.round(((profile.total_calories_burned || 0) - target.calories_burned) * 10) / 10),
+      total_active_seconds: Math.max(0, (profile.total_active_seconds || 0) - target.duration_seconds),
       current_streak: newStreak,
       updated_at: new Date().toISOString(),
     };
@@ -169,9 +320,7 @@ export const LocalStore = {
       const weekLogs = logs.filter(l => {
         try {
           const logDate = new Date(l.completed_at);
-          // Zero out time for start date
           startDate.setHours(0,0,0,0);
-          // Set end date to end of day
           endDate.setHours(23,59,59,999);
           return logDate >= startDate && logDate <= endDate;
         } catch { return false; }
@@ -257,5 +406,229 @@ export const LocalStore = {
       category_distribution: category_distribution,
       recent_logs: logs.slice(0, 10),
     };
-  }
+  },
+
+  // ==========================================
+  // AI FOOD SCANNER & NUTRITION STORAGE
+  // ==========================================
+
+  getFoodLogs(): FoodLogEntry[] {
+    if (typeof window === 'undefined') return [];
+    try {
+      const activeEmail = this.getCurrentUserEmail();
+      if (activeEmail) {
+        const key = `hw_food_logs_v2_${activeEmail.toLowerCase().trim()}`;
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : [];
+      }
+      const raw = localStorage.getItem(FOOD_LOGS_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  },
+
+  saveFoodLogs(logs: FoodLogEntry[]): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const activeEmail = this.getCurrentUserEmail();
+      if (activeEmail) {
+        const key = `hw_food_logs_v2_${activeEmail.toLowerCase().trim()}`;
+        localStorage.setItem(key, JSON.stringify(logs));
+      }
+      localStorage.setItem(FOOD_LOGS_KEY, JSON.stringify(logs));
+      notifyUserChanged();
+    } catch {}
+  },
+
+  addFoodLog(
+    entry: Omit<FoodLogEntry, 'id' | 'created_at' | 'user_id'> & { id?: string; user_id?: string }
+  ): FoodLogEntry {
+    const profile = this.getProfile();
+    const created: FoodLogEntry = {
+      ...entry,
+      id: entry.id || `food-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      user_id: entry.user_id || profile.id || 'local-user',
+      created_at: new Date().toISOString(),
+    };
+    const logs = this.getFoodLogs();
+    this.saveFoodLogs([created, ...logs]);
+    return created;
+  },
+
+  updateFoodLogPortion(id: string, newWeightGrams: number, mealType?: MealType): FoodLogEntry | null {
+    const logs = this.getFoodLogs();
+    const target = logs.find((l) => l.id === id);
+    if (!target || !Number.isFinite(newWeightGrams) || newWeightGrams <= 0) return null;
+
+    const baseGrams = target.base_weight_grams > 0 ? target.base_weight_grams : target.weight_grams || 100;
+    const newMultiplier = Math.round((newWeightGrams / baseGrams) * 100) / 100;
+    const per100g = target.per_100g;
+    const recalculatedTotals = scaleNutrientBreakdown(per100g, newWeightGrams / 100);
+
+    const updatedEntry: FoodLogEntry = {
+      ...target,
+      meal_type: mealType || target.meal_type,
+      weight_grams: Math.round(newWeightGrams),
+      portion_multiplier: newMultiplier,
+      totals: recalculatedTotals,
+    };
+
+    const nextLogs = logs.map((l) => (l.id === id ? updatedEntry : l));
+    this.saveFoodLogs(nextLogs);
+    return updatedEntry;
+  },
+
+  deleteFoodLog(id: string): boolean {
+    const logs = this.getFoodLogs();
+    const nextLogs = logs.filter((l) => l.id !== id);
+    if (nextLogs.length === logs.length) return false;
+    this.saveFoodLogs(nextLogs);
+    return true;
+  },
+
+  getRecentFoodScans(): FoodScanRecord[] {
+    if (typeof window === 'undefined') return [];
+    try {
+      const activeEmail = this.getCurrentUserEmail();
+      if (activeEmail) {
+        const key = `hw_food_scans_v2_${activeEmail.toLowerCase().trim()}`;
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : [];
+      }
+      const raw = localStorage.getItem(FOOD_SCANS_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  },
+
+  addRecentFoodScan(record: FoodScanRecord): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const current = this.getRecentFoodScans();
+      const updated = [record, ...current.filter((r) => r.id !== record.id)].slice(0, 12);
+      const activeEmail = this.getCurrentUserEmail();
+      if (activeEmail) {
+        const key = `hw_food_scans_v2_${activeEmail.toLowerCase().trim()}`;
+        localStorage.setItem(key, JSON.stringify(updated));
+      }
+      localStorage.setItem(FOOD_SCANS_KEY, JSON.stringify(updated));
+      notifyUserChanged();
+    } catch {}
+  },
+
+  getDailyProteinTarget(): number {
+    const profile = this.getProfile();
+    if (profile.daily_protein_goal && profile.daily_protein_goal > 0) {
+      return profile.daily_protein_goal;
+    }
+    const weight = profile.weight_kg || 70;
+    return Math.round(weight * 1.4);
+  },
+
+  setDailyProteinTarget(grams: number): UserProfile {
+    const profile = this.getProfile();
+    const cleanTarget = Math.max(20, Math.min(400, Math.round(grams)));
+    const updated: UserProfile = {
+      ...profile,
+      daily_protein_goal: cleanTarget,
+      updated_at: new Date().toISOString(),
+    };
+    this.saveProfile(updated);
+    return updated;
+  },
+
+  getDailyCalorieTarget(): number {
+    const profile = this.getProfile();
+    if (profile.daily_calorie_goal && profile.daily_calorie_goal >= 800) {
+      return profile.daily_calorie_goal;
+    }
+    return 2000;
+  },
+
+  getTodayNutritionSummary(): DailyNutritionSummary {
+    const logs = this.getFoodLogs();
+    const todayStr = new Date().toISOString().split('T')[0];
+    const todayLogs = logs.filter((l) => {
+      try {
+        return new Date(l.logged_at).toISOString().split('T')[0] === todayStr;
+      } catch {
+        return false;
+      }
+    });
+
+    const sumField = (getter: (l: FoodLogEntry) => number | null | undefined) =>
+      Math.round(
+        todayLogs.reduce((acc, l) => {
+          const v = getter(l);
+          return acc + (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+        }, 0) * 10
+      ) / 10;
+
+    const proteinTarget = this.getDailyProteinTarget();
+    const calorieTarget = this.getDailyCalorieTarget();
+    const carbsTarget = Math.round((calorieTarget * 0.45) / 4);
+    const fatTarget = Math.round((calorieTarget * 0.28) / 9);
+
+    return {
+      date: todayStr,
+      calories_kcal: Math.round(sumField((l) => l.totals.macronutrients.calories_kcal)),
+      protein_g: sumField((l) => l.totals.macronutrients.protein_g),
+      carbs_g: sumField((l) => l.totals.macronutrients.carbs_g),
+      total_fat_g: sumField((l) => l.totals.macronutrients.total_fat_g),
+      saturated_fat_g: sumField((l) => l.totals.macronutrients.saturated_fat_g),
+      fiber_g: sumField((l) => l.totals.macronutrients.fiber_g),
+      sugar_g: sumField((l) => l.totals.macronutrients.sugar_g),
+      daily_calorie_target: calorieTarget,
+      daily_protein_target: proteinTarget,
+      daily_carbs_target: carbsTarget,
+      daily_fat_target: fatTarget,
+      entries_count: todayLogs.length,
+    };
+  },
+
+  getWeeklyNutritionSummary(): WeeklyNutritionDay[] {
+    const logs = this.getFoodLogs();
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const result: WeeklyNutritionDay[] = [];
+
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split('T')[0];
+
+      const dayLogs = logs.filter((l) => {
+        try {
+          return new Date(l.logged_at).toISOString().split('T')[0] === dateStr;
+        } catch {
+          return false;
+        }
+      });
+
+      result.push({
+        date: dateStr,
+        day_label: dayNames[d.getDay()],
+        calories_kcal: Math.round(
+          dayLogs.reduce((acc, l) => acc + (l.totals.macronutrients.calories_kcal || 0), 0)
+        ),
+        protein_g:
+          Math.round(
+            dayLogs.reduce((acc, l) => acc + (l.totals.macronutrients.protein_g || 0), 0) * 10
+          ) / 10,
+        carbs_g:
+          Math.round(
+            dayLogs.reduce((acc, l) => acc + (l.totals.macronutrients.carbs_g || 0), 0) * 10
+          ) / 10,
+        total_fat_g:
+          Math.round(
+            dayLogs.reduce((acc, l) => acc + (l.totals.macronutrients.total_fat_g || 0), 0) * 10
+          ) / 10,
+        entries_count: dayLogs.length,
+      });
+    }
+
+    return result;
+  },
 };
+

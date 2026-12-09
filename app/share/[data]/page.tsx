@@ -112,7 +112,7 @@ export default function SharedWorkoutPage({ params }: { params: { data: string }
           <div className="pt-2">
             <Link 
               href="/tracker"
-              className="w-full py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-dark-bg font-extrabold text-sm shadow-glow-emerald flex items-center justify-center gap-2 transition-all hover:-translate-y-1"
+              className="btn-neon-primary w-full py-4 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2"
             >
               Start Your Own Tracker
               <ArrowRight className="w-4 h-4" />

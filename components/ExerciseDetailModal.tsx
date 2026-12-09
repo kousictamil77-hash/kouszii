@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Exercise } from '@/lib/types';
 import { X, AlertCircle, Play, Flame, HeartHandshake, Dumbbell } from 'lucide-react';
+import WorkoutMedia from './WorkoutMedia';
 
 interface ExerciseDetailModalProps {
   exercise: Exercise | null;
@@ -17,8 +18,6 @@ export function ExerciseDetailModal({
   onClose,
   onStartWorkout,
 }: ExerciseDetailModalProps) {
-  const [imgError, setImgError] = useState(false);
-
   if (!isOpen || !exercise) return null;
 
   return (
@@ -36,28 +35,21 @@ export function ExerciseDetailModal({
           <X className="w-5 h-5" />
         </button>
 
-        {/* Hero Workout Image Banner */}
+        {/* Hero Workout Video / Image Banner */}
         <div className="relative w-full h-56 sm:h-64 overflow-hidden rounded-t-3xl bg-slate-900">
-          {exercise.image_url && !imgError ? (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={exercise.image_url}
-              alt={exercise.name}
-              onError={() => setImgError(true)}
-              className="w-full h-full object-cover object-center"
-            />
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-tr from-slate-900 via-slate-800 to-emerald-950/50">
-              <Dumbbell className="w-16 h-16 text-emerald-500/40 mb-2" />
-              <span className="text-xs font-semibold text-slate-400">Bodyweight Movement Guide</span>
-            </div>
-          )}
+          <WorkoutMedia
+            videoUrl={exercise.video_url}
+            imageUrl={exercise.image_url}
+            slug={exercise.slug}
+            alt={exercise.name}
+            className="w-full h-full object-cover object-center"
+          />
 
           {/* Bottom gradient fade into modal */}
-          <div className="absolute inset-0 bg-gradient-to-t from-dark-card via-dark-card/40 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-dark-card via-dark-card/40 to-transparent" />
 
           {/* Floating Category & Difficulty Badge */}
-          <div className="absolute bottom-4 left-6 right-6 flex items-end justify-between">
+          <div className="pointer-events-none absolute bottom-4 left-6 right-6 flex items-end justify-between">
             <div className="space-y-1">
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 backdrop-blur-md">
                 {exercise.difficulty} Level
@@ -176,7 +168,7 @@ export function ExerciseDetailModal({
                 onClose();
                 onStartWorkout(exercise);
               }}
-              className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-dark-bg font-black text-xs transition-all shadow-glow-emerald flex items-center justify-center gap-2 hover:scale-102 active:scale-98"
+              className="btn-neon-primary w-full sm:w-auto px-6 py-2.5 rounded-xl font-extrabold text-xs flex items-center justify-center gap-2"
             >
               <Play className="w-4 h-4 fill-current" />
               Launch Live Workout Session

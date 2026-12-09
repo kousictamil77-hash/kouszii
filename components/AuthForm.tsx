@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { LocalStore } from '@/lib/storage';
 import { Mail, Lock, User, ArrowRight, Sparkles, AlertCircle, CheckCircle } from 'lucide-react';
 import Link from 'next/link';
 
@@ -57,23 +58,12 @@ export function AuthForm({ mode }: AuthFormProps) {
               }
               console.warn('Supabase endpoint unreachable during sign up, falling back to local mode.');
             } else {
-              import('@/lib/storage').then(({ LocalStore }) => {
-                const profile = LocalStore.getProfile();
-                LocalStore.saveProfile({
-                  ...profile,
-                  email: email,
-                  full_name: fullName || email.split('@')[0],
-                  total_workouts: 0,
-                  total_calories_burned: 0,
-                  total_active_seconds: 0,
-                  current_streak: 0,
-                  last_workout_date: null,
-                });
-                localStorage.setItem('hw_smart_fitness_logs_v1', JSON.stringify([]));
-              });
+              const userEmail = data.user?.email || email;
+              const userName = data.user?.user_metadata?.full_name || fullName || email.split('@')[0];
+              LocalStore.setCurrentUser(userEmail, userName, true);
 
               if (data.session) {
-                router.push('/onboarding');
+                router.push('/profile');
               } else {
                 setSuccessMsg('Account created! Please check your email for confirmation or sign in.');
                 setLoading(false);
@@ -100,16 +90,11 @@ export function AuthForm({ mode }: AuthFormProps) {
               }
               console.warn('Supabase endpoint unreachable during sign in, falling back to local mode.');
             } else {
-              import('@/lib/storage').then(({ LocalStore }) => {
-                const profile = LocalStore.getProfile();
-                LocalStore.saveProfile({
-                  ...profile,
-                  email: data.user?.email || email,
-                  full_name: data.user?.user_metadata?.full_name || email.split('@')[0],
-                });
-              });
+              const userEmail = data.user?.email || email;
+              const userName = data.user?.user_metadata?.full_name || email.split('@')[0];
+              LocalStore.setCurrentUser(userEmail, userName, false);
 
-              router.push('/dashboard');
+              router.push('/profile');
               return;
             }
           }
@@ -121,82 +106,60 @@ export function AuthForm({ mode }: AuthFormProps) {
 
     // Demo Mode fallback
     setTimeout(() => {
-      import('@/lib/storage').then(({ LocalStore }) => {
-        const profile = LocalStore.getProfile();
-        
-        // Mock a simple database in localStorage to remember names across signouts
-        const usersDB = JSON.parse(localStorage.getItem('hw_users_db_v1') || '{}');
-        if (mode === 'signup') {
-          usersDB[email] = { full_name: fullName || email.split('@')[0] };
-          localStorage.setItem('hw_users_db_v1', JSON.stringify(usersDB));
-        }
-        
-        const storedName = usersDB[email]?.full_name;
-        
-        const updatedName = mode === 'signup' 
-          ? (fullName || email.split('@')[0]) 
-          : (storedName || email.split('@')[0]);
-        
-        if (mode === 'signup') {
-          LocalStore.saveProfile({
-            ...profile,
-            email: email,
-            full_name: updatedName,
-            total_workouts: 0,
-            total_calories_burned: 0,
-            total_active_seconds: 0,
-            current_streak: 0,
-            last_workout_date: null,
-          });
-          localStorage.setItem('hw_smart_fitness_logs_v1', JSON.stringify([]));
-        } else {
-          LocalStore.saveProfile({
-            ...profile,
-            email: email,
-            full_name: updatedName,
-          });
-        }
-        setLoading(false);
-        router.push(mode === 'signup' ? '/onboarding' : '/dashboard');
-      });
+      const cleanEmail = email.toLowerCase().trim();
+      const usersDB = JSON.parse(localStorage.getItem('hw_users_db_v1') || '{}');
+      const storedName = usersDB[cleanEmail]?.full_name || usersDB[email]?.full_name;
+      const updatedName = mode === 'signup'
+        ? (fullName.trim() || cleanEmail.split('@')[0])
+        : (storedName || cleanEmail.split('@')[0]);
+
+      if (mode === 'signup' || !usersDB[cleanEmail]) {
+        usersDB[cleanEmail] = { full_name: updatedName };
+        localStorage.setItem('hw_users_db_v1', JSON.stringify(usersDB));
+      }
+
+      LocalStore.setCurrentUser(cleanEmail, updatedName, mode === 'signup');
+      setLoading(false);
+      router.push('/profile');
     }, 600);
   };
 
   const handleGuestLogin = () => {
-    router.push('/dashboard');
+    LocalStore.setCurrentUser('demo.athlete@smartfitness.org', 'Alex Rivera', false);
+    router.push('/profile');
   };
 
   return (
-    <div className="w-full max-w-md mx-auto rounded-3xl glass-panel border border-slate-800 p-8 shadow-glass space-y-6">
+    <div className="w-full max-w-md mx-auto rounded-3xl glass-panel border border-[#34415E] p-8 shadow-glass space-y-6 animate-fadeInUp">
       {/* Header */}
       <div className="text-center space-y-2">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
-          <Sparkles className="w-3.5 h-3.5" />
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#06D6C7]/15 to-[#8B5CF6]/20 border border-[#06D6C7]/40 text-[#06D6C7] text-xs font-bold">
+          <Sparkles className="w-3.5 h-3.5 text-[#8B5CF6]" />
           <span>FitPulse Smart Fitness</span>
         </div>
 
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-white font-heading">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F8FAFC] font-heading">
           {mode === 'login' ? 'Welcome Back' : 'Join the Movement'}
         </h1>
 
-        <p className="text-xs sm:text-sm text-slate-400">
+        <p className="text-xs sm:text-sm text-[#AAB5CC]">
           {mode === 'login'
-            ? 'Sign in to access your workout metrics and daily streaks'
-            : 'Create your account to personalize your home workout journey'}
+            ? 'Sign in to access your workout metrics, AI food scanner, and daily streaks'
+            : 'Create your account to personalize your home workout and nutrition journey'}
         </p>
       </div>
 
       {/* Alerts */}
       {errorMsg && (
-        <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-800/60 text-rose-300 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+        <div className="p-3 rounded-xl bg-[#FF6685]/12 border border-[#FF6685]/45 text-[#FF6685] text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {successMsg && (
-        <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-800/60 text-emerald-300 text-xs flex items-center gap-2">
-          <CheckCircle className="w-4 h-4 shrink-0 text-emerald-400" />
+        <div className="p-3 rounded-xl bg-[#A3E635]/12 border border-[#A3E635]/45 text-[#A3E635] text-xs flex items-center gap-2">
+          <CheckCircle className="w-4 h-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
@@ -204,46 +167,46 @@ export function AuthForm({ mode }: AuthFormProps) {
       <form onSubmit={handleSubmit} className="space-y-4">
         {mode === 'signup' && (
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">Full Name</label>
+            <label className="block text-xs font-semibold text-[#AAB5CC] mb-1.5">Full Name</label>
             <div className="relative">
-              <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+              <User className="w-4 h-4 text-[#AAB5CC] absolute left-3.5 top-3" />
               <input
                 type="text"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Alex Rivera"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-500"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#151F35] border border-[#34415E] text-[#F8FAFC] text-xs focus:outline-none"
               />
             </div>
           </div>
         )}
 
         <div>
-          <label className="block text-xs font-semibold text-slate-300 mb-1.5">Email Address</label>
+          <label className="block text-xs font-semibold text-[#AAB5CC] mb-1.5">Email Address</label>
           <div className="relative">
-            <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+            <Mail className="w-4 h-4 text-[#AAB5CC] absolute left-3.5 top-3" />
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="athlete@domain.com"
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-500"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#151F35] border border-[#34415E] text-[#F8FAFC] text-xs focus:outline-none"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-300 mb-1.5">Password</label>
+          <label className="block text-xs font-semibold text-[#AAB5CC] mb-1.5">Password</label>
           <div className="relative">
-            <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+            <Lock className="w-4 h-4 text-[#AAB5CC] absolute left-3.5 top-3" />
             <input
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:border-emerald-500"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#151F35] border border-[#34415E] text-[#F8FAFC] text-xs focus:outline-none"
             />
           </div>
         </div>
@@ -251,7 +214,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         <button
           type="submit"
           disabled={loading}
-          className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-dark-bg font-extrabold text-xs shadow-glow-emerald flex items-center justify-center gap-2 transition-all hover:scale-102"
+          className="btn-neon-primary w-full py-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-2"
         >
           {loading
             ? 'Processing...'
@@ -267,25 +230,25 @@ export function AuthForm({ mode }: AuthFormProps) {
         <button
           type="button"
           onClick={handleGuestLogin}
-          className="w-full py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors flex items-center justify-center gap-2"
+          className="w-full py-2.5 rounded-xl bg-[#151F35] hover:bg-[#202D49] text-[#AAB5CC] hover:text-[#F8FAFC] text-xs font-semibold border border-[#34415E] hover:border-[#06D6C7]/50 transition-all flex items-center justify-center gap-2"
         >
           <span>Continue as Guest / Demo Mode</span>
         </button>
       </div>
 
       {/* Toggle Link */}
-      <div className="text-center pt-2 text-xs text-slate-400">
+      <div className="text-center pt-2 text-xs text-[#AAB5CC]">
         {mode === 'login' ? (
           <p>
             Don&apos;t have an account?{' '}
-            <Link href="/auth/signup" className="text-emerald-400 font-semibold hover:underline">
+            <Link href="/auth/signup" className="text-[#06D6C7] font-bold hover:text-[#8B5CF6] transition-colors">
               Sign up now
             </Link>
           </p>
         ) : (
           <p>
             Already have an account?{' '}
-            <Link href="/auth/login" className="text-emerald-400 font-semibold hover:underline">
+            <Link href="/auth/login" className="text-[#06D6C7] font-bold hover:text-[#8B5CF6] transition-colors">
               Log in
             </Link>
           </p>

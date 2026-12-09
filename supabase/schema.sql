@@ -525,3 +525,49 @@ VALUES
         10.80
     )
 ON CONFLICT (slug) DO NOTHING;
+
+-- ============================================================================
+-- 10. AI FOOD SCANNER & DAILY NUTRITION TRACKER EXTENSION
+-- ============================================================================
+
+ALTER TABLE public.profiles
+    ADD COLUMN IF NOT EXISTS daily_protein_goal INTEGER DEFAULT 90,
+    ADD COLUMN IF NOT EXISTS daily_calorie_goal INTEGER DEFAULT 2000;
+
+CREATE TABLE IF NOT EXISTS public.food_logs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    meal_type TEXT NOT NULL CHECK (meal_type IN ('breakfast', 'lunch', 'dinner', 'snacks')),
+    food_name TEXT NOT NULL,
+    portion_label TEXT,
+    base_weight_grams NUMERIC(8, 2) NOT NULL DEFAULT 100,
+    weight_grams NUMERIC(8, 2) NOT NULL DEFAULT 100,
+    portion_multiplier NUMERIC(6, 3) NOT NULL DEFAULT 1,
+    totals JSONB NOT NULL,
+    per_100g JSONB,
+    item_breakdowns JSONB DEFAULT '[]'::jsonb,
+    nutrition_sources TEXT[] DEFAULT '{}',
+    logged_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_food_logs_user_logged_at
+    ON public.food_logs(user_id, logged_at DESC);
+
+ALTER TABLE public.food_logs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view their own food logs" ON public.food_logs;
+CREATE POLICY "Users can view their own food logs"
+    ON public.food_logs FOR SELECT USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert their own food logs" ON public.food_logs;
+CREATE POLICY "Users can insert their own food logs"
+    ON public.food_logs FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can update their own food logs" ON public.food_logs;
+CREATE POLICY "Users can update their own food logs"
+    ON public.food_logs FOR UPDATE USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can delete their own food logs" ON public.food_logs;
+CREATE POLICY "Users can delete their own food logs"
+    ON public.food_logs FOR DELETE USING (auth.uid() = user_id);
