@@ -26,6 +26,7 @@ import { recordAnalyticsEvent } from '@/lib/analytics/serverAnalyticsStore';
 
 interface ConfirmedFoodInput {
   name: string;
+  lookupQuery?: string;
   weightGrams?: number;
   portionLabel?: string;
   cookingMethod?: string | null;
@@ -133,7 +134,7 @@ export async function POST(req: NextRequest) {
         .filter((f: ConfirmedFoodInput) => f && typeof f.name === 'string' && f.name.trim().length > 0)
         .map((f: ConfirmedFoodInput) => ({
           name: f.name.trim(),
-          usda_search_query: f.name.trim(),
+          usda_search_query: (f.lookupQuery || f.name).trim(),
           estimated_portion_label: f.portionLabel?.trim() || `${Math.round(f.weightGrams || 100)} g`,
           estimated_weight_grams:
             typeof f.weightGrams === 'number' && f.weightGrams > 0 ? Math.round(f.weightGrams) : 100,

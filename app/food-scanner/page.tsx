@@ -288,7 +288,12 @@ export default function FoodScannerPage() {
   };
 
   const handleConfirmFoods = async (
-    confirmedFoods: { name: string; weightGrams: number; portionLabel?: string }[]
+    confirmedFoods: {
+      name: string;
+      weightGrams: number;
+      portionLabel?: string;
+      lookupQuery?: string;
+    }[]
   ) => {
     setIsAnalyzing(true);
     setErrorMsg(null);

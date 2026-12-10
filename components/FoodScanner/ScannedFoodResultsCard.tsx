@@ -11,6 +11,13 @@ import {
   scaleNutrientBreakdown,
 } from '@/lib/nutrition/scaling';
 import {
+  DishPreset,
+  QUICK_DISH_PRESETS,
+  QUICK_WEIGHT_PILLS_GRAMS,
+  resolveStandardPieceInfo,
+  stripLeadingQuantity,
+} from '@/lib/nutrition/dishPresets';
+import {
   Dumbbell,
   Droplets,
   CheckCircle2,
@@ -26,11 +33,27 @@ import {
   Info,
 } from 'lucide-react';
 
+type PortionUnit = 'grams' | 'pieces';
+
+interface ConfirmFoodRow {
+  name: string;
+  lookupName?: string;
+  quantity: number;
+  unit: PortionUnit;
+  singlePieceGrams?: number;
+  pieceLabel?: string;
+}
+
 interface ScannedFoodResultsCardProps {
   analysis: FoodAnalysisResult;
   imagePreview?: string | null;
   onConfirmFoods: (
-    confirmedFoods: { name: string; weightGrams: number; portionLabel?: string }[]
+    confirmedFoods: {
+      name: string;
+      weightGrams: number;
+      portionLabel?: string;
+      lookupQuery?: string;
+    }[]
   ) => Promise<void>;
   onAddToTracker: (
     mealType: MealType,
@@ -43,21 +66,6 @@ interface ScannedFoodResultsCardProps {
   isSubmittingConfirmation?: boolean;
   isSavingLog?: boolean;
 }
-
-const QUICK_DISH_PRESETS = [
-  { name: '2 Boiled Eggs', weightGrams: 100 },
-  { name: 'Idli', weightGrams: 120 },
-  { name: 'Plain Dosa', weightGrams: 120 },
-  { name: 'Sambar', weightGrams: 150 },
-  { name: 'Chapati', weightGrams: 80 },
-  { name: 'Dal', weightGrams: 150 },
-  { name: 'Paneer Curry', weightGrams: 150 },
-  { name: 'Chicken Curry', weightGrams: 180 },
-  { name: 'Chicken Biryani', weightGrams: 250 },
-  { name: 'Steamed Rice', weightGrams: 150 },
-  { name: 'Greek Yogurt', weightGrams: 150 },
-  { name: 'Grilled Chicken Breast', weightGrams: 150 },
-];
 
 function fmtGrams(val: number | null | undefined): string {
   if (typeof val !== 'number' || !Number.isFinite(val)) return 'Not available';
@@ -79,15 +87,17 @@ export function ScannedFoodResultsCard({
   const [customGramsInput, setCustomGramsInput] = useState<string>('');
   const [editingItemsMode, setEditingItemsMode] = useState(false);
   const [addedScanKeys, setAddedScanKeys] = useState<Record<string, boolean>>({});
+  const [quickAddUnit, setQuickAddUnit] = useState<PortionUnit>('grams');
+  const [activeRowIdx, setActiveRowIdx] = useState<number>(0);
 
-  const [confirmRows, setConfirmRows] = useState<{ name: string; weightGrams: number }[]>(
-    () =>
-      analysis.recognized_items.length > 0
-        ? analysis.recognized_items.map((i) => ({
-            name: i.name,
-            weightGrams: i.estimated_weight_grams || 100,
-          }))
-        : [{ name: '', weightGrams: 150 }]
+  const [confirmRows, setConfirmRows] = useState<ConfirmFoodRow[]>(() =>
+    analysis.recognized_items.length > 0
+      ? analysis.recognized_items.map((i) => ({
+          name: i.name,
+          quantity: i.estimated_weight_grams || 100,
+          unit: 'grams',
+        }))
+      : [{ name: '', quantity: 150, unit: 'grams' }]
   );
 
   const baseWeightGrams = analysis.total_weight_grams > 0 ? analysis.total_weight_grams : 100;
@@ -109,25 +119,141 @@ export function ScannedFoodResultsCard({
   const currentScanKey = `${analysis.id}:${adjustedWeightGrams}:${mealType}`;
   const isAlreadyAdded = Boolean(addedScanKeys[currentScanKey]);
 
-  const handleRowChange = (idx: number, field: 'name' | 'weightGrams', val: string | number) => {
-    setConfirmRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: val } : r)));
+  const getRowPieceInfo = (row: ConfirmFoodRow) => {
+    const clean = stripLeadingQuantity(row.lookupName || row.name);
+    const resolved = resolveStandardPieceInfo(clean);
+    return {
+      gramsPerPiece: row.singlePieceGrams || resolved.gramsPerPiece,
+      label: row.pieceLabel || resolved.label,
+      cleanName: clean || row.name.trim(),
+    };
   };
 
-  const handleAddPreset = (preset: { name: string; weightGrams: number }) => {
+  const getRowEffectiveGrams = (row: ConfirmFoodRow): number => {
+    const qty = Number(row.quantity);
+    if (!Number.isFinite(qty) || qty <= 0) return row.unit === 'pieces' ? getRowPieceInfo(row).gramsPerPiece : 100;
+    if (row.unit === 'pieces') {
+      return Math.max(1, Math.round(qty * getRowPieceInfo(row).gramsPerPiece));
+    }
+    return Math.max(1, Math.round(qty));
+  };
+
+  const handleRowNameChange = (idx: number, value: string) => {
     setConfirmRows((prev) =>
-      prev.length === 1 && !prev[0].name.trim() ? [{ ...preset }] : [...prev, { ...preset }]
+      prev.map((r, i) =>
+        i === idx
+          ? {
+              ...r,
+              name: value,
+              lookupName: undefined,
+              singlePieceGrams: undefined,
+              pieceLabel: undefined,
+            }
+          : r
+      )
     );
+  };
+
+  const handleRowQuantityChange = (idx: number, raw: string) => {
+    const parsed = raw === '' ? 0 : Number(raw);
+    setConfirmRows((prev) =>
+      prev.map((r, i) => (i === idx ? { ...r, quantity: Number.isFinite(parsed) ? parsed : 0 } : r))
+    );
+  };
+
+  const handleRowUnitChange = (idx: number, nextUnit: PortionUnit) => {
+    setConfirmRows((prev) =>
+      prev.map((r, i) => {
+        if (i !== idx || r.unit === nextUnit) return r;
+        const { gramsPerPiece } = getRowPieceInfo(r);
+        if (nextUnit === 'pieces') {
+          const cleanName = stripLeadingQuantity(r.lookupName || r.name);
+          const nextCount = r.name.trim()
+            ? Math.max(1, Math.round((r.quantity || gramsPerPiece) / gramsPerPiece))
+            : 1;
+          return {
+            ...r,
+            name: cleanName || r.name,
+            unit: 'pieces',
+            quantity: nextCount,
+          };
+        }
+        const nextGrams = Math.max(1, Math.round((r.quantity || 1) * gramsPerPiece));
+        return {
+          ...r,
+          unit: 'grams',
+          quantity: nextGrams,
+        };
+      })
+    );
+  };
+
+  const handleApplyQuickWeight = (grams: number) => {
+    setConfirmRows((prev) => {
+      const targetIdx =
+        activeRowIdx >= 0 && activeRowIdx < prev.length ? activeRowIdx : Math.max(0, prev.length - 1);
+      return prev.map((r, i) =>
+        i === targetIdx ? { ...r, unit: 'grams', quantity: grams } : r
+      );
+    });
+  };
+
+  const handleAddPreset = (preset: DishPreset) => {
+    const nextRow: ConfirmFoodRow =
+      quickAddUnit === 'pieces'
+        ? {
+            name: preset.lookupName,
+            lookupName: preset.lookupName,
+            quantity: preset.defaultPieces,
+            unit: 'pieces',
+            singlePieceGrams: preset.singlePieceGrams,
+            pieceLabel: preset.pieceLabel,
+          }
+        : {
+            name: preset.name,
+            lookupName: preset.lookupName,
+            quantity: preset.weightGrams,
+            unit: 'grams',
+            singlePieceGrams: preset.singlePieceGrams,
+            pieceLabel: preset.pieceLabel,
+          };
+
+    setConfirmRows((prev) => {
+      if (prev.length === 1 && !prev[0].name.trim()) {
+        setActiveRowIdx(0);
+        return [nextRow];
+      }
+      setActiveRowIdx(prev.length);
+      return [...prev, nextRow];
+    });
   };
 
   const handleConfirmSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const valid = confirmRows.filter((r) => r.name.trim().length > 0);
     if (valid.length === 0) return;
+
     await onConfirmFoods(
-      valid.map((r) => ({
-        name: r.name.trim(),
-        weightGrams: Number(r.weightGrams) > 0 ? Number(r.weightGrams) : 100,
-      }))
+      valid.map((r) => {
+        const effectiveGrams = getRowEffectiveGrams(r);
+        if (r.unit === 'pieces') {
+          const qty = Number(r.quantity) > 0 ? Number(r.quantity) : 1;
+          const { cleanName, label } = getRowPieceInfo(r);
+          const displayName = `${qty} × ${cleanName}`;
+          return {
+            name: displayName,
+            lookupQuery: cleanName,
+            weightGrams: effectiveGrams,
+            portionLabel: `${qty} ${label}${qty === 1 ? '' : 's'} (${effectiveGrams} g)`,
+          };
+        }
+        return {
+          name: r.name.trim(),
+          lookupQuery: (r.lookupName || r.name).trim(),
+          weightGrams: effectiveGrams,
+          portionLabel: `${effectiveGrams} g`,
+        };
+      })
     );
     setEditingItemsMode(false);
   };
@@ -194,62 +320,154 @@ export function ScannedFoodResultsCard({
           </div>
         </div>
 
-        <div className="space-y-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#AAB5CC] block">
-            Quick Add Food:
-          </span>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#AAB5CC]">
+              Quick Add Food:
+            </span>
+
+            {/* Add Quick Chips By Grams vs Pieces/Items */}
+            <div className="inline-flex items-center rounded-full bg-[#151F35] p-0.5 border border-[#34415E]">
+              <button
+                type="button"
+                onClick={() => setQuickAddUnit('grams')}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                  quickAddUnit === 'grams'
+                    ? 'bg-[#06D6C7] text-[#101629]'
+                    : 'text-[#AAB5CC] hover:text-[#F8FAFC]'
+                }`}
+              >
+                grams (g)
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickAddUnit('pieces')}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                  quickAddUnit === 'pieces'
+                    ? 'bg-[#06D6C7] text-[#101629]'
+                    : 'text-[#AAB5CC] hover:text-[#F8FAFC]'
+                }`}
+              >
+                pieces / items
+              </button>
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-1.5">
             {QUICK_DISH_PRESETS.map((preset) => (
               <button
                 key={preset.name}
                 type="button"
                 onClick={() => handleAddPreset(preset)}
-                className="px-3 py-1.5 rounded-xl bg-[#151F35] hover:bg-[#202D49] border border-[#34415E] hover:border-[#06D6C7]/55 text-xs font-semibold text-[#F8FAFC]"
+                className="px-3 py-1.5 rounded-full bg-[#151F35] hover:bg-[#202D49] border border-[#34415E] hover:border-[#06D6C7]/55 text-xs font-semibold text-[#F8FAFC] transition-colors"
               >
-                + {preset.name} ({preset.weightGrams}g)
+                {quickAddUnit === 'pieces'
+                  ? `+ ${preset.defaultPieces} ${preset.lookupName} (${preset.singlePieceGrams}g/${preset.pieceLabel.toLowerCase()})`
+                  : `+ ${preset.name} (${preset.weightGrams}g)`}
               </button>
             ))}
+          </div>
+
+          {/* Quick-Select Weight Pills (+ 50g, + 100g, + 150g, + 250g) */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#AAB5CC]">
+              Quick Weight:
+            </span>
+            {QUICK_WEIGHT_PILLS_GRAMS.map((grams) => {
+              const targetIdx =
+                activeRowIdx >= 0 && activeRowIdx < confirmRows.length
+                  ? activeRowIdx
+                  : Math.max(0, confirmRows.length - 1);
+              const activeRow = confirmRows[targetIdx];
+              const isSelected = activeRow?.unit === 'grams' && activeRow?.quantity === grams;
+              return (
+                <button
+                  key={grams}
+                  type="button"
+                  onClick={() => handleApplyQuickWeight(grams)}
+                  className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
+                    isSelected
+                      ? 'bg-[#06D6C7]/20 border-[#06D6C7] text-[#06D6C7]'
+                      : 'bg-[#151F35] hover:bg-[#202D49] border-[#34415E] hover:border-[#06D6C7]/55 text-[#F8FAFC]'
+                  }`}
+                >
+                  + {grams}g
+                </button>
+              );
+            })}
           </div>
         </div>
 
         <form onSubmit={handleConfirmSubmit} className="space-y-3">
-          {confirmRows.map((row, idx) => (
-            <div key={idx} className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
-              <input
-                type="text"
-                required
-                value={row.name}
-                onChange={(e) => handleRowChange(idx, 'name', e.target.value)}
-                placeholder="e.g., 2 Boiled Eggs, Paneer Curry, Chicken Breast..."
-                className="flex-1 px-4 py-2.5 rounded-xl bg-[#151F35] border border-[#34415E] focus:border-[#06D6C7] text-[#F8FAFC] text-xs focus:outline-none"
-              />
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={5}
-                  max={3000}
-                  value={row.weightGrams}
-                  onChange={(e) => handleRowChange(idx, 'weightGrams', Number(e.target.value))}
-                  className="w-28 px-3 py-2.5 rounded-xl bg-[#151F35] border border-[#34415E] text-[#F8FAFC] text-xs"
-                />
-                <span className="text-xs text-[#AAB5CC]">g</span>
-                {confirmRows.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmRows((p) => p.filter((_, i) => i !== idx))}
-                    className="p-2 rounded-lg bg-[#151F35] text-[#AAB5CC] hover:text-[#FF6685] border border-[#34415E]"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+          {confirmRows.map((row, idx) => {
+            const effectiveGrams = getRowEffectiveGrams(row);
+            const { gramsPerPiece, label } = getRowPieceInfo(row);
+            return (
+              <div key={idx} className="space-y-1">
+                <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                  <input
+                    type="text"
+                    required
+                    value={row.name}
+                    onFocus={() => setActiveRowIdx(idx)}
+                    onChange={(e) => handleRowNameChange(idx, e.target.value)}
+                    placeholder="e.g., 2 Boiled Eggs, Paneer Curry, Chicken Breast..."
+                    className="flex-1 px-4 py-2.5 rounded-xl bg-[#151F35] border border-[#34415E] focus:border-[#06D6C7] text-[#F8FAFC] text-xs focus:outline-none"
+                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={row.unit === 'pieces' ? 0.5 : 1}
+                      max={row.unit === 'pieces' ? 50 : 3000}
+                      step={row.unit === 'pieces' ? '0.5' : '1'}
+                      value={row.quantity || ''}
+                      onFocus={() => setActiveRowIdx(idx)}
+                      onChange={(e) => handleRowQuantityChange(idx, e.target.value)}
+                      className="w-24 px-3 py-2.5 rounded-xl bg-[#151F35] border border-[#34415E] focus:border-[#06D6C7] text-[#F8FAFC] text-xs focus:outline-none"
+                    />
+                    <select
+                      aria-label="Quantity unit"
+                      value={row.unit}
+                      onFocus={() => setActiveRowIdx(idx)}
+                      onChange={(e) => handleRowUnitChange(idx, e.target.value as PortionUnit)}
+                      className="px-3 py-2.5 rounded-xl bg-[#151F35] border border-[#34415E] focus:border-[#06D6C7] text-[#F8FAFC] text-xs font-semibold focus:outline-none cursor-pointer"
+                    >
+                      <option value="grams">grams (g)</option>
+                      <option value="pieces">pieces / items</option>
+                    </select>
+                    {confirmRows.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmRows((p) => p.filter((_, i) => i !== idx));
+                          setActiveRowIdx((prev) => Math.max(0, prev >= idx ? prev - 1 : prev));
+                        }}
+                        className="p-2 rounded-lg bg-[#151F35] text-[#AAB5CC] hover:text-[#FF6685] border border-[#34415E]"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {row.unit === 'pieces' && (
+                  <p className="text-[11px] text-[#06D6C7] pl-1">
+                    Estimated single {label.toLowerCase()}: {gramsPerPiece} g &bull; Calculated total:{' '}
+                    <strong>{effectiveGrams} g</strong>
+                  </p>
                 )}
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <button
               type="button"
-              onClick={() => setConfirmRows((p) => [...p, { name: '', weightGrams: 100 }])}
+              onClick={() => {
+                setConfirmRows((p) => {
+                  setActiveRowIdx(p.length);
+                  return [...p, { name: '', quantity: 100, unit: 'grams' }];
+                });
+              }}
               className="px-3.5 py-2 rounded-xl bg-[#151F35] hover:bg-[#202D49] text-[#F8FAFC] text-xs font-semibold border border-[#34415E] inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5 text-[#06D6C7]" />
@@ -424,6 +642,17 @@ export function ScannedFoodResultsCard({
                   {mult}×
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => setCustomGramsInput('50')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  customGramsInput === '50'
+                    ? 'bg-[#06D6C7] text-[#101629] font-extrabold'
+                    : 'bg-[#151F35] text-[#AAB5CC] border border-[#34415E] hover:text-[#F8FAFC]'
+                }`}
+              >
+                50g
+              </button>
               <input
                 type="number"
                 min={5}
