@@ -10,12 +10,17 @@ import {
   X,
   Flame,
   Dumbbell,
+  Wheat,
+  Droplets,
+  RotateCcw,
+  Utensils,
 } from 'lucide-react';
 
 interface DailyFoodTrackerProps {
   logs: FoodLogEntry[];
   onUpdatePortion: (id: string, newWeightGrams: number, mealType: MealType) => Promise<void> | void;
   onDeleteLog: (id: string) => Promise<void> | void;
+  onRescanFood?: () => void;
 }
 
 const MEAL_SECTIONS: { key: MealType; label: string }[] = [
@@ -29,6 +34,7 @@ export function DailyFoodTracker({
   logs,
   onUpdatePortion,
   onDeleteLog,
+  onRescanFood,
 }: DailyFoodTrackerProps) {
   const [selectedDate, setSelectedDate] = useState<string>(() =>
     new Date().toISOString().split('T')[0]
@@ -66,23 +72,38 @@ export function DailyFoodTracker({
             <UtensilsCrossed className="w-5 h-5" />
           </div>
           <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#06D6C7]">
+              Section 8 • Today&apos;s Food History
+            </span>
             <h3 className="text-xl font-extrabold text-[#F8FAFC] font-heading">
               Daily Food Tracker
             </h3>
             <p className="text-xs text-[#AAB5CC]">
-              Organize meals into Breakfast, Lunch, Dinner &amp; Snacks, edit portions, or remove entries.
+              Logged under Breakfast, Lunch, Dinner &amp; Snacks. Edit portion sizes, remove entries, or rescan food.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <label className="text-xs text-[#AAB5CC] font-semibold">Date:</label>
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="px-3 py-1.5 rounded-xl bg-[#151F35] border border-[#34415E] text-[#F8FAFC] text-xs focus:outline-none"
-          />
+        <div className="flex flex-wrap items-center gap-2.5">
+          {onRescanFood && (
+            <button
+              type="button"
+              onClick={onRescanFood}
+              className="px-3.5 py-1.5 rounded-xl bg-[#151F35] hover:bg-[#202D49] border border-[#06D6C7]/45 text-[#06D6C7] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Rescan Food</span>
+            </button>
+          )}
+          <div className="flex items-center gap-2">
+            <label className="text-xs text-[#AAB5CC] font-semibold">Date:</label>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="px-3 py-1.5 rounded-xl bg-[#151F35] border border-[#34415E] text-[#F8FAFC] text-xs focus:outline-none"
+            />
+          </div>
         </div>
       </div>
 
@@ -129,31 +150,56 @@ export function DailyFoodTracker({
                 </div>
 
                 {entries.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-3">No items logged for {section.label.toLowerCase()}.</p>
+                  <p className="text-xs text-slate-500 py-3">
+                    No items logged for {section.label.toLowerCase()}.
+                  </p>
                 ) : (
                   <div className="space-y-2.5">
                     {entries.map((entry) => {
                       const isEditing = editingId === entry.id;
                       const cal = entry.totals.macronutrients.calories_kcal;
                       const prot = entry.totals.macronutrients.protein_g;
+                      const carbs = entry.totals.macronutrients.carbs_g;
+                      const fat = entry.totals.macronutrients.total_fat_g;
 
                       return (
                         <div
                           key={entry.id}
                           className="p-3 rounded-xl bg-slate-900/80 border border-slate-800/90 space-y-2"
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-white truncate">
-                                {entry.food_name}
-                              </p>
-                              <p className="text-[11px] text-slate-400">
-                                {entry.weight_grams} g •{' '}
-                                {cal !== null ? `${Math.round(cal)} kcal` : 'Cal: N/A'} •{' '}
-                                <span className="text-emerald-400 font-semibold">
-                                  {prot !== null ? `${prot.toFixed(1)} g protein` : 'Protein: N/A'}
-                                </span>
-                              </p>
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {entry.image_thumbnail ? (
+                                <img
+                                  src={entry.image_thumbnail}
+                                  alt={entry.food_name}
+                                  className="w-11 h-11 rounded-lg object-cover border border-slate-700 shrink-0"
+                                />
+                              ) : (
+                                <div className="w-11 h-11 rounded-lg bg-[#151F35] border border-[#34415E] text-[#06D6C7] flex items-center justify-center shrink-0">
+                                  <Utensils className="w-4 h-4" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-white truncate">
+                                  {entry.food_name}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-400">
+                                  <span>{entry.weight_grams} g</span>
+                                  <span>{cal !== null ? `${Math.round(cal)} kcal` : 'Cal: N/A'}</span>
+                                  <span className="text-emerald-400 font-semibold">
+                                    P: {prot !== null ? `${prot.toFixed(1)}g` : 'N/A'}
+                                  </span>
+                                  <span className="text-violet-300 inline-flex items-center gap-0.5">
+                                    <Wheat className="w-3 h-3" />
+                                    C: {carbs !== null ? `${carbs.toFixed(1)}g` : 'N/A'}
+                                  </span>
+                                  <span className="text-rose-300 inline-flex items-center gap-0.5">
+                                    <Droplets className="w-3 h-3" />
+                                    F: {fat !== null ? `${fat.toFixed(1)}g` : 'N/A'}
+                                  </span>
+                                </div>
+                              </div>
                             </div>
 
                             {!isEditing && (
@@ -179,7 +225,7 @@ export function DailyFoodTracker({
                           </div>
 
                           {isEditing && (
-                            <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-800">
+                            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800">
                               <input
                                 type="number"
                                 min={5}

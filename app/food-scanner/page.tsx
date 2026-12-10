@@ -22,6 +22,8 @@ import {
   FoodScanRecord,
   MealType,
   NutrientBreakdown,
+  PersonalizedDailyTargets,
+  UserProfile,
   WeeklyNutritionDay,
 } from '@/lib/types';
 import { LocalStore } from '@/lib/storage';
@@ -36,6 +38,7 @@ import {
 } from '@/lib/nutrition/scaling';
 import { CameraScannerModal } from '@/components/FoodScanner/CameraScannerModal';
 import { NutritionReportPanel } from '@/components/FoodScanner/NutritionReportPanel';
+import { DailyNutritionGoalsPanel } from '@/components/FoodScanner/DailyNutritionGoalsPanel';
 import { NutritionCharts } from '@/components/FoodScanner/NutritionCharts';
 import { DailyFoodTracker } from '@/components/FoodScanner/DailyFoodTracker';
 
@@ -60,6 +63,10 @@ export default function FoodScannerPage() {
   const [activeImagePreview, setActiveImagePreview] = useState<string | null>(null);
   const [activeAnalysis, setActiveAnalysis] = useState<FoodAnalysisResult | null>(null);
 
+  const [profile, setProfile] = useState<UserProfile>(LocalStore.getProfile());
+  const [personalizedTargets, setPersonalizedTargets] = useState<PersonalizedDailyTargets>(
+    LocalStore.getPersonalizedDailyTargets()
+  );
   const [foodLogs, setFoodLogs] = useState<FoodLogEntry[]>([]);
   const [recentScans, setRecentScans] = useState<FoodScanRecord[]>([]);
   const [todaySummary, setTodaySummary] = useState<DailyNutritionSummary>(
@@ -68,19 +75,34 @@ export default function FoodScannerPage() {
   const [weeklySummary, setWeeklySummary] = useState<WeeklyNutritionDay[]>(
     LocalStore.getWeeklyNutritionSummary()
   );
-  const [dailyProteinTarget, setDailyProteinTarget] = useState<number>(90);
 
   const refreshNutritionState = useCallback(() => {
+    setProfile(LocalStore.getProfile());
+    setPersonalizedTargets(LocalStore.getPersonalizedDailyTargets());
     setFoodLogs(LocalStore.getFoodLogs());
     setRecentScans(LocalStore.getRecentFoodScans());
     setTodaySummary(LocalStore.getTodayNutritionSummary());
     setWeeklySummary(LocalStore.getWeeklyNutritionSummary());
-    setDailyProteinTarget(LocalStore.getDailyProteinTarget());
   }, []);
 
   useEffect(() => {
     const initPage = async () => {
       await syncSupabaseSessionToLocalStore();
+
+      // Also sync verified server session cookie if present
+      if (!LocalStore.hasActiveUser()) {
+        try {
+          const sessRes = await fetch('/api/auth/session', { cache: 'no-store' });
+          const sessJson = await sessRes.json().catch(() => null);
+          if (sessJson?.authenticated && sessJson?.user?.email) {
+            LocalStore.setCurrentUser(
+              sessJson.user.email,
+              sessJson.user.full_name || sessJson.user.email.split('@')[0],
+              false
+            );
+          }
+        } catch {}
+      }
 
       if (!LocalStore.hasActiveUser()) {
         router.replace('/auth/login');
@@ -92,6 +114,26 @@ export default function FoodScannerPage() {
         return;
       }
 
+      // Hydrate persisted server/Supabase food logs for this user across sessions
+      try {
+        const logsRes = await fetch('/api/food/logs', { cache: 'no-store' });
+        const logsJson = await logsRes.json().catch(() => null);
+        if (logsJson?.success && Array.isArray(logsJson.data) && logsJson.data.length > 0) {
+          const localLogs = LocalStore.getFoodLogs();
+          const map = new Map<string, FoodLogEntry>();
+          for (const item of logsJson.data as FoodLogEntry[]) {
+            if (item?.id) map.set(item.id, item);
+          }
+          for (const item of localLogs) {
+            if (item?.id && !map.has(item.id)) map.set(item.id, item);
+          }
+          const merged = Array.from(map.values()).sort(
+            (a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime()
+          );
+          LocalStore.saveFoodLogs(merged);
+        }
+      } catch {}
+
       refreshNutritionState();
       setIsReady(true);
     };
@@ -102,6 +144,24 @@ export default function FoodScannerPage() {
   const showToast = (message: string) => {
     setToastMsg(message);
     setTimeout(() => setToastMsg(null), 4000);
+  };
+
+  const buildUserContextPayload = () => {
+    const currentTargets = LocalStore.getPersonalizedDailyTargets();
+    const currentSummary = LocalStore.getTodayNutritionSummary();
+    const currentProfile = LocalStore.getProfile();
+    return {
+      fitnessGoal: currentTargets.fitness_goal,
+      dietaryPreference: currentProfile.dietary_preference || 'balanced',
+      dailyCalorieTarget: currentTargets.daily_calorie_target,
+      dailyProteinTarget: currentTargets.daily_protein_target_g,
+      dailyCarbsTarget: currentTargets.daily_carbs_target_g,
+      dailyFatTarget: currentTargets.daily_fat_target_g,
+      consumedCaloriesToday: currentSummary.calories_kcal,
+      consumedProteinToday: currentSummary.protein_g,
+      consumedCarbsToday: currentSummary.carbs_g,
+      consumedFatToday: currentSummary.total_fat_g,
+    };
   };
 
   const handleAnalyzeImage = async (dataUrl: string, mimeType: string) => {
@@ -116,6 +176,7 @@ export default function FoodScannerPage() {
         body: JSON.stringify({
           imageBase64: dataUrl,
           mimeType,
+          userContext: buildUserContextPayload(),
         }),
       });
 
@@ -133,7 +194,7 @@ export default function FoodScannerPage() {
             overall_confidence: 0,
             cooking_methods: [],
             clarification_question:
-              'Automatic AI image recognition needs a server GEMINI_API_KEY (or OPENAI_API_KEY). Confirm or tap the food(s) in your photo below to look up real verified nutrition from USDA FoodData Central & IFCT right now.',
+              'Automatic AI image recognition needs a server GEMINI_API_KEY (or OPENAI_API_KEY). Confirm or tap the food(s) in your photo below to look up verified nutrition from USDA FoodData Central & IFCT right now.',
             recognized_items: [],
             item_breakdowns: [],
             totals: createEmptyNutrientBreakdown(),
@@ -162,10 +223,10 @@ export default function FoodScannerPage() {
 
       if (analysis.status === 'analyzed') {
         const thumb = await createThumbnailDataUrl(dataUrl, 240);
-        const profile = LocalStore.getProfile();
+        const currentProfile = LocalStore.getProfile();
         LocalStore.addRecentFoodScan({
           id: analysis.id,
-          user_id: profile.id || 'local-user',
+          user_id: currentProfile.id || 'local-user',
           image_thumbnail: thumb,
           analysis,
           created_at: new Date().toISOString(),
@@ -191,7 +252,10 @@ export default function FoodScannerPage() {
       const res = await fetch('/api/food/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirmedFoods }),
+        body: JSON.stringify({
+          confirmedFoods,
+          userContext: buildUserContextPayload(),
+        }),
       });
 
       const json = await res.json();
@@ -206,10 +270,10 @@ export default function FoodScannerPage() {
       const thumb = activeImagePreview
         ? await createThumbnailDataUrl(activeImagePreview, 240)
         : null;
-      const profile = LocalStore.getProfile();
+      const currentProfile = LocalStore.getProfile();
       LocalStore.addRecentFoodScan({
         id: analysis.id,
-        user_id: profile.id || 'local-user',
+        user_id: currentProfile.id || 'local-user',
         image_thumbnail: thumb,
         analysis,
         created_at: new Date().toISOString(),
@@ -248,6 +312,7 @@ export default function FoodScannerPage() {
       reportSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 80);
   };
+
   const handleUploadFromDashboard = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -258,7 +323,6 @@ export default function FoodScannerPage() {
 
     try {
       const optimized = await optimizeImageFileToDataUrl(file, 1280, 0.85);
-      // Open preview in scanner modal with Retake & Analyze Food buttons
       setPendingUploadPreview(optimized);
       setScannerOpen(true);
     } catch (err: any) {
@@ -283,7 +347,10 @@ export default function FoodScannerPage() {
         ? await createThumbnailDataUrl(activeImagePreview, 200)
         : null;
 
+      const generatedId = `food-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
       const payload = {
+        id: generatedId,
         meal_type: mealType,
         food_name: activeAnalysis.meal_title,
         portion_label: `${adjustedWeightGrams} g`,
@@ -298,7 +365,7 @@ export default function FoodScannerPage() {
         logged_at: new Date().toISOString(),
       };
 
-      let savedId: string | undefined;
+      let savedId: string = generatedId;
       try {
         const res = await fetch('/api/food/logs', {
           method: 'POST',
@@ -313,7 +380,7 @@ export default function FoodScannerPage() {
 
       LocalStore.addFoodLog({
         ...payload,
-        ...(savedId ? { id: savedId } : {}),
+        id: savedId,
       });
 
       refreshNutritionState();
@@ -337,6 +404,7 @@ export default function FoodScannerPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           weight_grams: updated.weight_grams,
+          portion_label: updated.portion_label,
           portion_multiplier: updated.portion_multiplier,
           totals: updated.totals,
           meal_type: updated.meal_type,
@@ -361,6 +429,29 @@ export default function FoodScannerPage() {
     LocalStore.setDailyProteinTarget(newTarget);
     refreshNutritionState();
     showToast(`Daily protein goal updated to ${newTarget} g.`);
+  };
+
+  const handleSaveProfileNutritionSettings = (
+    patch: Partial<UserProfile>,
+    resetOverrides = false
+  ) => {
+    const current = LocalStore.getProfile();
+    const updated: UserProfile = {
+      ...current,
+      ...patch,
+      ...(resetOverrides
+        ? { daily_calorie_goal: undefined, daily_protein_goal: undefined }
+        : {}),
+      updated_at: new Date().toISOString(),
+    };
+    LocalStore.saveProfile(updated);
+    refreshNutritionState();
+    showToast('Personalized daily nutrition targets recalculated!');
+  };
+
+  const handleAdjustWaterMl = (deltaMl: number) => {
+    LocalStore.addTodayWaterMl(deltaMl);
+    refreshNutritionState();
   };
 
   const handleOpenRecentScan = (scan: FoodScanRecord) => {
@@ -416,19 +507,49 @@ export default function FoodScannerPage() {
         className="hidden"
       />
 
-      {/* 1. Food Scanner Dashboard Hero */}
-      <div className="rounded-3xl bg-gradient-to-br from-[#8B5CF6]/20 via-[#202D49] to-[#151F35] border border-[#34415E] hover:border-[#06D6C7]/50 transition-colors p-6 sm:p-8 shadow-glass space-y-6">
+      {/* Single-Page Section Navigation Bar */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { href: '#ai-food-camera-scanner', label: '1. Camera Scanner' },
+          ...(activeAnalysis
+            ? [
+                { href: '#scanned-food-info', label: '2. Scanned Info' },
+                { href: '#complete-nutrition-report', label: '3. Complete Nutrition' },
+                { href: '#vitamins-and-minerals', label: '6. Vitamins & Minerals' },
+                { href: '#ai-nutrition-recommendations', label: '7. AI Coach' },
+              ]
+            : []),
+          { href: '#daily-nutrition-goals', label: '4. Daily Nutrition Goals' },
+          { href: '#nutrition-progress', label: '5. Protein & Calorie Progress' },
+          { href: '#todays-food-history', label: '8. Today’s Food History' },
+        ].map((item) => (
+          <a
+            key={item.href}
+            href={item.href}
+            className="px-3 py-1.5 rounded-xl bg-[#151F35] hover:bg-[#202D49] border border-[#34415E] hover:border-[#06D6C7]/50 text-[11px] font-bold text-[#AAB5CC] hover:text-[#F8FAFC] transition-colors"
+          >
+            {item.label}
+          </a>
+        ))}
+      </div>
+
+      {/* SECTION 1: AI Food Camera Scanner Hero */}
+      <section
+        id="ai-food-camera-scanner"
+        className="rounded-3xl bg-gradient-to-br from-[#8B5CF6]/20 via-[#202D49] to-[#151F35] border border-[#34415E] hover:border-[#06D6C7]/50 transition-colors p-6 sm:p-8 shadow-glass space-y-6"
+      >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#06D6C7]/15 to-[#8B5CF6]/20 border border-[#06D6C7]/40 text-[#06D6C7] text-xs font-bold">
               <ScanLine className="w-3.5 h-3.5 text-[#8B5CF6]" />
-              <span>Smart Nutrition Analyzer</span>
+              <span>Section 1 • Complete AI Nutrition Analyzer</span>
             </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-[#F8FAFC] font-heading tracking-tight">
               AI Food Scanner
             </h1>
             <p className="text-[#AAB5CC] text-sm sm:text-base">
-              Scan your food. Understand your nutrition. Improve your health.
+              Scan your meal with your rear camera or upload a photo to analyze macros, vitamins,
+              minerals, BMR/TDEE targets, and goal-personalized food recommendations.
             </p>
 
             {/* Primary Scanner Actions */}
@@ -442,7 +563,7 @@ export default function FoodScannerPage() {
                 className="btn-neon-primary px-7 py-4 rounded-2xl font-extrabold text-sm flex items-center gap-2.5"
               >
                 <Camera className="w-5 h-5" />
-                <span>Scan Food</span>
+                <span>Scan Food (Camera)</span>
               </button>
 
               <button
@@ -451,7 +572,7 @@ export default function FoodScannerPage() {
                 className="px-5 py-4 rounded-2xl bg-[#151F35] hover:bg-[#202D49] text-[#F8FAFC] font-bold text-sm border border-[#34415E] hover:border-[#06D6C7]/60 flex items-center gap-2 transition-all"
               >
                 <Upload className="w-4 h-4 text-[#06D6C7]" />
-                <span>Upload Food Image</span>
+                <span>Upload from Gallery</span>
               </button>
 
               <button
@@ -501,10 +622,10 @@ export default function FoodScannerPage() {
               </div>
               <div className="flex items-baseline justify-between">
                 <span className="text-2xl font-black text-[#F8FAFC] font-heading">
-                  {todaySummary.calories_kcal} kcal
+                  {todaySummary.calories_kcal.toLocaleString()} kcal
                 </span>
                 <span className="text-xs text-[#AAB5CC]">
-                  / {todaySummary.daily_calorie_target} kcal
+                  / {todaySummary.daily_calorie_target.toLocaleString()} kcal
                 </span>
               </div>
               <div className="w-full h-2 rounded-full bg-[#151F35] overflow-hidden border border-[#34415E]/60">
@@ -516,7 +637,7 @@ export default function FoodScannerPage() {
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Error / Optional AI Key Notice */}
       {(errorMsg || aiConfigMissing) && (
@@ -542,25 +663,30 @@ export default function FoodScannerPage() {
                 <code className="px-1.5 py-0.5 rounded bg-[#151F35] text-[#06D6C7]">GEMINI_API_KEY</code>{' '}
                 (or <code className="px-1.5 py-0.5 rounded bg-[#151F35] text-[#06D6C7]">OPENAI_API_KEY</code>) to{' '}
                 <code className="px-1.5 py-0.5 rounded bg-[#151F35] text-[#F8FAFC]">.env.local</code> or Vercel
-                Environment Variables. You can still confirm your meal below right now using verified USDA &amp; IFCT data.
+                Environment Variables. You can confirm your meal below right now using verified USDA &amp; IFCT data.
               </p>
             </div>
           )}
         </div>
       )}
 
-      {/* Active Scanned / Confirmed Food Nutrition Report (Visible immediately below Hero) */}
+      {/* SECTIONS 2, 3, 6 & 7: Active Scanned / Confirmed Food Report */}
       <div ref={reportSectionRef}>
         {activeAnalysis && (
           <NutritionReportPanel
             key={activeAnalysis.id}
             analysis={activeAnalysis}
             imagePreview={activeImagePreview}
-            todayProteinConsumed={todaySummary.protein_g}
-            dailyProteinTarget={dailyProteinTarget}
+            todaySummary={todaySummary}
+            personalizedTargets={personalizedTargets}
+            dietaryPreference={profile.dietary_preference || 'balanced'}
             onUpdateProteinTarget={handleUpdateProteinTarget}
             onConfirmFoods={handleConfirmFoods}
             onSaveToTracker={handleSaveToTracker}
+            onRescan={() => {
+              setPendingUploadPreview(null);
+              setScannerOpen(true);
+            }}
             onDismiss={() => {
               setActiveAnalysis(null);
               setActiveImagePreview(null);
@@ -583,8 +709,9 @@ export default function FoodScannerPage() {
 
         {recentScans.length === 0 ? (
           <div className="py-6 text-center text-xs text-[#AAB5CC]">
-            No foods scanned yet. Tap <strong className="text-[#06D6C7]">Scan Food</strong> or{' '}
-            <strong className="text-[#F8FAFC]">Upload Food Image</strong> above to analyze your first meal.
+            No foods scanned yet. Tap <strong className="text-[#06D6C7]">Scan Food</strong>,{' '}
+            <strong className="text-[#F8FAFC]">Upload from Gallery</strong>, or{' '}
+            <strong className="text-[#8B5CF6]">Search / Enter Meal</strong> above to analyze your first meal.
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -627,19 +754,46 @@ export default function FoodScannerPage() {
         )}
       </div>
 
-      {/* Visual Nutrition Dashboard (Charts & Vitamins/Minerals) */}
-      <NutritionCharts
+      {/* SECTION 4: Your Personalized Daily Nutrition Goals (BMR / TDEE Calculator) */}
+      <DailyNutritionGoalsPanel
+        profile={profile}
+        targets={personalizedTargets}
         todaySummary={todaySummary}
-        weeklySummary={weeklySummary}
-        todayLogs={todayLogs}
+        onSaveProfileNutritionSettings={handleSaveProfileNutritionSettings}
+        onAdjustWaterMl={handleAdjustWaterMl}
       />
 
-      {/* Daily Food Tracker */}
-      <DailyFoodTracker
-        logs={foodLogs}
-        onUpdatePortion={handleUpdatePortion}
-        onDeleteLog={handleDeleteFoodLog}
-      />
+      {/* SECTION 5: Protein and Calorie Progress + Charts & Daily Micronutrients */}
+      <section id="nutrition-progress" className="space-y-4">
+        <div className="flex items-center justify-between px-1">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#06D6C7]">
+              Section 5 • Protein, Calorie &amp; Daily Nutrient Analytics
+            </span>
+            <h2 className="text-xl sm:text-2xl font-extrabold text-[#F8FAFC] font-heading">
+              Protein, Calorie &amp; Macro Progress
+            </h2>
+          </div>
+        </div>
+        <NutritionCharts
+          todaySummary={todaySummary}
+          weeklySummary={weeklySummary}
+          todayLogs={todayLogs}
+        />
+      </section>
+
+      {/* SECTION 8: Today's Food History */}
+      <section id="todays-food-history">
+        <DailyFoodTracker
+          logs={foodLogs}
+          onUpdatePortion={handleUpdatePortion}
+          onDeleteLog={handleDeleteFoodLog}
+          onRescanFood={() => {
+            setPendingUploadPreview(null);
+            setScannerOpen(true);
+          }}
+        />
+      </section>
 
       {/* Live Camera Scanner Modal */}
       <CameraScannerModal

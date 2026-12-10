@@ -8,6 +8,25 @@ export type WorkoutIntensity = 'low' | 'medium' | 'high';
 export type CategorySlug = 'upper-body' | 'core' | 'lower-body' | 'cardio' | 'full-body';
 export type UserRole = 'user' | 'admin';
 
+export type ActivityLevel =
+  | 'sedentary'
+  | 'light'
+  | 'moderate'
+  | 'active'
+  | 'very_active';
+
+export type FitnessGoalType =
+  | 'weight_loss'
+  | 'muscle_building'
+  | 'weight_maintenance'
+  | 'general_fitness';
+
+export type DietaryPreference =
+  | 'balanced'
+  | 'vegetarian'
+  | 'eggetarian'
+  | 'vegan';
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -20,6 +39,14 @@ export interface UserProfile {
   gender?: 'male' | 'female' | 'other';
   daily_calorie_goal?: number;
   daily_protein_goal?: number;
+  daily_carbs_goal?: number;
+  daily_fat_goal?: number;
+  daily_fiber_goal?: number;
+  daily_water_goal_ml?: number;
+  activity_level?: ActivityLevel;
+  fitness_goal?: FitnessGoalType;
+  exercise_days_per_week?: number;
+  dietary_preference?: DietaryPreference;
   fitness_level: FitnessDifficulty;
   daily_goal_minutes: number;
   current_streak: number;
@@ -165,8 +192,13 @@ export interface Macronutrients {
   carbs_g: number | null;
   total_fat_g: number | null;
   saturated_fat_g: number | null;
+  trans_fat_g?: number | null;
+  monounsaturated_fat_g?: number | null;
+  polyunsaturated_fat_g?: number | null;
   fiber_g: number | null;
   sugar_g: number | null;
+  added_sugar_g?: number | null;
+  net_carbs_g?: number | null;
 }
 
 export interface Micronutrients {
@@ -177,6 +209,9 @@ export interface Micronutrients {
   sodium_mg: number | null;
   zinc_mg: number | null;
   phosphorus_mg: number | null;
+  selenium_mcg?: number | null;
+  copper_mg?: number | null;
+  manganese_mg?: number | null;
 }
 
 export interface Vitamins {
@@ -184,7 +219,9 @@ export interface Vitamins {
   vitamin_b1_mg: number | null;
   vitamin_b2_mg: number | null;
   vitamin_b3_mg: number | null;
+  vitamin_b5_mg?: number | null;
   vitamin_b6_mg: number | null;
+  vitamin_b9_mcg?: number | null;
   vitamin_b12_mcg: number | null;
   vitamin_c_mg: number | null;
   vitamin_d_mcg: number | null;
@@ -192,10 +229,17 @@ export interface Vitamins {
   vitamin_k_mcg: number | null;
 }
 
+export interface OtherNutrients {
+  cholesterol_mg: number | null;
+  omega_3_g: number | null;
+  omega_6_g: number | null;
+}
+
 export interface NutrientBreakdown {
   macronutrients: Macronutrients;
   micronutrients: Micronutrients;
   vitamins: Vitamins;
+  other_nutrients?: OtherNutrients;
 }
 
 export interface RecognizedFoodItem {
@@ -222,6 +266,16 @@ export interface MatchedFoodItemNutrition {
   scaled: NutrientBreakdown | null;
 }
 
+export interface FoodCoachQaSummary {
+  is_high_protein: string;
+  calories_summary: string;
+  sugar_summary: string;
+  is_high_carbs: string;
+  fat_summary: string;
+  vitamins_minerals_summary: string;
+  goal_suitability: string;
+}
+
 export interface FoodCoachRecommendations {
   beneficial_nutrients: string[];
   excessive_nutrients: string[];
@@ -229,6 +283,8 @@ export interface FoodCoachRecommendations {
   consume_less_of: string[];
   healthier_alternatives: string[];
   protein_boosters: string[];
+  calorie_suggestions?: string[];
+  qa?: FoodCoachQaSummary;
   summary_note: string;
   disclaimer: string;
 }
@@ -277,6 +333,24 @@ export interface FoodLogEntry {
   created_at: string;
 }
 
+export interface PersonalizedDailyTargets {
+  has_complete_profile: boolean;
+  missing_fields: string[];
+  bmr_kcal: number | null;
+  tdee_kcal: number | null;
+  daily_calorie_target: number;
+  daily_protein_target_g: number;
+  daily_carbs_target_g: number;
+  daily_fat_target_g: number;
+  daily_fiber_target_g: number;
+  daily_water_target_ml: number;
+  fitness_goal: FitnessGoalType;
+  activity_level: ActivityLevel;
+  goal_label: string;
+  methodology_note: string;
+  disclaimer: string;
+}
+
 export interface DailyNutritionSummary {
   date: string;
   calories_kcal: number;
@@ -286,10 +360,13 @@ export interface DailyNutritionSummary {
   saturated_fat_g: number;
   fiber_g: number;
   sugar_g: number;
+  water_ml?: number;
   daily_calorie_target: number;
   daily_protein_target: number;
   daily_carbs_target: number;
   daily_fat_target: number;
+  daily_fiber_target?: number;
+  daily_water_target_ml?: number;
   entries_count: number;
 }
 

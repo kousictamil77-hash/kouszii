@@ -15,10 +15,12 @@ import {
   DailyNutritionSummary,
   WeeklyNutritionDay,
   MealType,
+  PersonalizedDailyTargets,
 } from './types';
 import { DEMO_PROGRESS_LOGS, DEMO_USER_PROFILE, INITIAL_CATEGORIES, INITIAL_EXERCISES } from './mockData';
 import { calculateWorkoutStreak } from './calculations';
 import { scaleNutrientBreakdown } from './nutrition/scaling';
+import { calculatePersonalizedDailyTargets } from './nutrition/requirements';
 
 const CURRENT_USER_KEY = 'hw_current_user_email_v2';
 const LOGS_KEY = 'hw_smart_fitness_logs_v1';
@@ -471,6 +473,7 @@ export const LocalStore = {
     const updatedEntry: FoodLogEntry = {
       ...target,
       meal_type: mealType || target.meal_type,
+      portion_label: `${Math.round(newWeightGrams)} g`,
       weight_grams: Math.round(newWeightGrams),
       portion_multiplier: newMultiplier,
       totals: recalculatedTotals,
@@ -520,13 +523,46 @@ export const LocalStore = {
     } catch {}
   },
 
-  getDailyProteinTarget(): number {
+  getPersonalizedDailyTargets(): PersonalizedDailyTargets {
     const profile = this.getProfile();
-    if (profile.daily_protein_goal && profile.daily_protein_goal > 0) {
-      return profile.daily_protein_goal;
+    const customProt =
+      typeof profile.daily_protein_goal === 'number' && profile.daily_protein_goal > 0 && profile.daily_protein_goal !== 90;
+    const customCal =
+      typeof profile.daily_calorie_goal === 'number' && profile.daily_calorie_goal >= 800 && profile.daily_calorie_goal !== 2000;
+    return calculatePersonalizedDailyTargets(profile, {
+      respectCustomProtein: customProt,
+      respectCustomCalories: customCal,
+    });
+  },
+
+  getTodayWaterMl(): number {
+    if (typeof window === 'undefined') return 0;
+    try {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const activeEmail = this.getCurrentUserEmail() || 'guest';
+      const raw = localStorage.getItem(`hw_water_v1_${activeEmail}_${todayStr}`);
+      return raw ? Math.max(0, Number(raw) || 0) : 0;
+    } catch {
+      return 0;
     }
-    const weight = profile.weight_kg || 70;
-    return Math.round(weight * 1.4);
+  },
+
+  addTodayWaterMl(deltaMl: number): number {
+    if (typeof window === 'undefined') return 0;
+    try {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const activeEmail = this.getCurrentUserEmail() || 'guest';
+      const next = Math.max(0, Math.min(8000, this.getTodayWaterMl() + deltaMl));
+      localStorage.setItem(`hw_water_v1_${activeEmail}_${todayStr}`, String(next));
+      notifyUserChanged();
+      return next;
+    } catch {
+      return 0;
+    }
+  },
+
+  getDailyProteinTarget(): number {
+    return this.getPersonalizedDailyTargets().daily_protein_target_g;
   },
 
   setDailyProteinTarget(grams: number): UserProfile {
@@ -542,11 +578,7 @@ export const LocalStore = {
   },
 
   getDailyCalorieTarget(): number {
-    const profile = this.getProfile();
-    if (profile.daily_calorie_goal && profile.daily_calorie_goal >= 800) {
-      return profile.daily_calorie_goal;
-    }
-    return 2000;
+    return this.getPersonalizedDailyTargets().daily_calorie_target;
   },
 
   getTodayNutritionSummary(): DailyNutritionSummary {
@@ -568,10 +600,7 @@ export const LocalStore = {
         }, 0) * 10
       ) / 10;
 
-    const proteinTarget = this.getDailyProteinTarget();
-    const calorieTarget = this.getDailyCalorieTarget();
-    const carbsTarget = Math.round((calorieTarget * 0.45) / 4);
-    const fatTarget = Math.round((calorieTarget * 0.28) / 9);
+    const targets = this.getPersonalizedDailyTargets();
 
     return {
       date: todayStr,
@@ -582,10 +611,13 @@ export const LocalStore = {
       saturated_fat_g: sumField((l) => l.totals.macronutrients.saturated_fat_g),
       fiber_g: sumField((l) => l.totals.macronutrients.fiber_g),
       sugar_g: sumField((l) => l.totals.macronutrients.sugar_g),
-      daily_calorie_target: calorieTarget,
-      daily_protein_target: proteinTarget,
-      daily_carbs_target: carbsTarget,
-      daily_fat_target: fatTarget,
+      water_ml: this.getTodayWaterMl(),
+      daily_calorie_target: targets.daily_calorie_target,
+      daily_protein_target: targets.daily_protein_target_g,
+      daily_carbs_target: targets.daily_carbs_target_g,
+      daily_fat_target: targets.daily_fat_target_g,
+      daily_fiber_target: targets.daily_fiber_target_g,
+      daily_water_target_ml: targets.daily_water_target_ml,
       entries_count: todayLogs.length,
     };
   },

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Dumbbell, Edit3, Check, Flame, Scale, Target, Sparkles } from 'lucide-react';
+import { Dumbbell, Edit3, Check, Flame, Scale, Target, Sparkles, Percent } from 'lucide-react';
 import { FoodAnalysisResult } from '@/lib/types';
 
 interface ProteinAnalyzerCardProps {
@@ -23,6 +23,12 @@ export function ProteinAnalyzerCard({
   const proteinServing = analysis.totals.macronutrients.protein_g;
   const proteinPer100g = analysis.per_100g_totals.macronutrients.protein_g;
   const caloriesServing = analysis.totals.macronutrients.calories_kcal;
+  const caloriesPer100g = analysis.per_100g_totals.macronutrients.calories_kcal;
+
+  const proteinTargetPct =
+    proteinServing !== null && dailyProteinTarget > 0
+      ? Math.round((proteinServing / dailyProteinTarget) * 1000) / 10
+      : null;
 
   const consumedAfterMeal =
     Math.round((todayProteinConsumed + (proteinServing || 0)) * 10) / 10;
@@ -55,7 +61,7 @@ export function ProteinAnalyzerCard({
           </div>
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#06D6C7]">
-              Protein Analyzer
+              Protein &amp; Calorie Serving Analyzer
             </span>
             <h3 className="text-lg sm:text-xl font-extrabold text-[#F8FAFC] font-heading">
               {analysis.meal_title}
@@ -68,8 +74,8 @@ export function ProteinAnalyzerCard({
         </span>
       </div>
 
-      {/* 4 Key Serving Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Key Serving Metrics */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <div className="p-4 rounded-2xl bg-[#101629]/80 border border-[#06D6C7]/40 space-y-1">
           <span className="text-[11px] text-[#AAB5CC] font-semibold">Protein / Serving</span>
           <div className="text-2xl font-black text-[#06D6C7] font-heading">
@@ -86,17 +92,30 @@ export function ProteinAnalyzerCard({
 
         <div className="p-4 rounded-2xl bg-[#101629]/80 border border-[#34415E] space-y-1">
           <span className="text-[11px] text-[#AAB5CC] font-semibold flex items-center gap-1">
-            <Flame className="w-3.5 h-3.5 text-[#FF6685]" />
-            Calories (Est.)
+            <Percent className="w-3.5 h-3.5 text-[#8B5CF6]" />
+            Daily Protein %
           </span>
-          <div className="text-2xl font-black text-[#A3E635] font-heading">
-            {caloriesServing !== null ? `${Math.round(caloriesServing)} kcal` : 'Not available'}
+          <div className="text-2xl font-black text-[#8B5CF6] font-heading">
+            {proteinTargetPct !== null ? `${proteinTargetPct}%` : 'Not available'}
           </div>
         </div>
 
         <div className="p-4 rounded-2xl bg-[#101629]/80 border border-[#34415E] space-y-1">
           <span className="text-[11px] text-[#AAB5CC] font-semibold flex items-center gap-1">
-            <Scale className="w-3.5 h-3.5 text-[#8B5CF6]" />
+            <Flame className="w-3.5 h-3.5 text-[#FF6685]" />
+            Calories / Serving
+          </span>
+          <div className="text-2xl font-black text-[#A3E635] font-heading">
+            {caloriesServing !== null ? `${Math.round(caloriesServing)} kcal` : 'Not available'}
+          </div>
+          <span className="block text-[10px] text-[#AAB5CC]">
+            {caloriesPer100g !== null ? `${Math.round(caloriesPer100g)} kcal / 100g` : ''}
+          </span>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-[#101629]/80 border border-[#34415E] space-y-1 col-span-2 lg:col-span-1">
+          <span className="text-[11px] text-[#AAB5CC] font-semibold flex items-center gap-1">
+            <Scale className="w-3.5 h-3.5 text-[#06D6C7]" />
             Estimated Portion
           </span>
           <div className="text-2xl font-black text-[#F8FAFC] font-heading">

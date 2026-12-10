@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { getVerifiedSession } from '@/lib/auth/session';
+import {
+  deleteServerFoodLogForUser,
+  updateServerFoodLogForUser,
+} from '@/lib/nutrition/serverFoodLogsStore';
+
+export const dynamic = 'force-dynamic';
 
 export async function PATCH(
   req: NextRequest,
@@ -7,7 +14,7 @@ export async function PATCH(
 ) {
   try {
     const body = await req.json();
-    const { weight_grams, portion_multiplier, totals, meal_type } = body || {};
+    const { weight_grams, portion_multiplier, totals, meal_type, portion_label } = body || {};
 
     const supabase = createServerSupabaseClient();
     if (supabase) {
@@ -35,6 +42,20 @@ export async function PATCH(
       }
     }
 
+    const session = await getVerifiedSession(req);
+    if (session?.email) {
+      const updated = updateServerFoodLogForUser(session.email, params.id, {
+        ...(meal_type ? { meal_type } : {}),
+        ...(weight_grams ? { weight_grams: Number(weight_grams) } : {}),
+        ...(portion_label ? { portion_label } : {}),
+        ...(portion_multiplier ? { portion_multiplier: Number(portion_multiplier) } : {}),
+        ...(totals ? { totals } : {}),
+      });
+      if (updated) {
+        return NextResponse.json({ success: true, data: updated, persistedToServer: true });
+      }
+    }
+
     return NextResponse.json({ success: true, persistedToSupabase: false });
   } catch (error: any) {
     return NextResponse.json(
@@ -45,7 +66,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
@@ -66,6 +87,12 @@ export async function DELETE(
           return NextResponse.json({ success: true, deletedFromSupabase: true });
         }
       }
+    }
+
+    const session = await getVerifiedSession(req);
+    if (session?.email) {
+      const deleted = deleteServerFoodLogForUser(session.email, params.id);
+      return NextResponse.json({ success: true, deletedFromServer: deleted });
     }
 
     return NextResponse.json({ success: true, deletedFromSupabase: false });

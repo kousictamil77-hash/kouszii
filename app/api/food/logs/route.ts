@@ -1,7 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { getVerifiedSession } from '@/lib/auth/session';
+import {
+  listServerFoodLogsForUser,
+  upsertServerFoodLogForUser,
+} from '@/lib/nutrition/serverFoodLogsStore';
+import { FoodLogEntry } from '@/lib/types';
 
-export async function GET() {
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: NextRequest) {
   try {
     const supabase = createServerSupabaseClient();
     if (supabase) {
@@ -22,6 +30,12 @@ export async function GET() {
       }
     }
 
+    const session = await getVerifiedSession(req);
+    if (session?.email) {
+      const serverLogs = listServerFoodLogsForUser(session.email);
+      return NextResponse.json({ success: true, data: serverLogs, source: 'server-session' });
+    }
+
     return NextResponse.json({ success: true, data: [], source: 'local' });
   } catch (error: any) {
     return NextResponse.json(
@@ -35,6 +49,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const {
+      id,
       meal_type,
       food_name,
       portion_label,
@@ -45,6 +60,7 @@ export async function POST(req: NextRequest) {
       per_100g,
       item_breakdowns,
       nutrition_sources,
+      image_thumbnail,
       logged_at,
     } = body || {};
 
@@ -85,6 +101,32 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ success: true, data, persistedToSupabase: true });
         }
       }
+    }
+
+    const session = await getVerifiedSession(req);
+    if (session?.email) {
+      const entry: FoodLogEntry = {
+        id:
+          typeof id === 'string' && id.trim()
+            ? id.trim()
+            : `food-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        user_id: session.sub,
+        meal_type,
+        food_name,
+        portion_label: portion_label || `${weight_grams || 100} g`,
+        base_weight_grams: Number(base_weight_grams) || 100,
+        weight_grams: Number(weight_grams) || 100,
+        portion_multiplier: Number(portion_multiplier) || 1,
+        totals,
+        per_100g: per_100g || totals,
+        item_breakdowns: Array.isArray(item_breakdowns) ? item_breakdowns : [],
+        nutrition_sources: Array.isArray(nutrition_sources) ? nutrition_sources : [],
+        image_thumbnail: typeof image_thumbnail === 'string' ? image_thumbnail : null,
+        logged_at: logged_at || new Date().toISOString(),
+        created_at: new Date().toISOString(),
+      };
+      upsertServerFoodLogForUser(session.email, entry);
+      return NextResponse.json({ success: true, data: entry, persistedToServer: true });
     }
 
     return NextResponse.json({ success: true, persistedToSupabase: false });

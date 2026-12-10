@@ -16,7 +16,10 @@ import {
   scaleNutrientBreakdown,
   sumNutrientBreakdowns,
 } from '@/lib/nutrition/scaling';
-import { buildNutritionCoachRecommendations } from '@/lib/nutrition/coach';
+import {
+  buildNutritionCoachRecommendations,
+  CoachUserNutritionContext,
+} from '@/lib/nutrition/coach';
 
 interface ConfirmedFoodInput {
   name: string;
@@ -31,7 +34,8 @@ async function buildNutritionReport(
   mealTitle: string,
   overallConfidence: number,
   cookingMethods: string[],
-  recognizedItems: RecognizedFoodItem[]
+  recognizedItems: RecognizedFoodItem[],
+  userContext?: CoachUserNutritionContext
 ): Promise<FoodAnalysisResult> {
   const itemBreakdowns: MatchedFoodItemNutrition[] = await Promise.all(
     recognizedItems.map(async (item) => {
@@ -67,7 +71,12 @@ async function buildNutritionReport(
     new Set(itemBreakdowns.map((i) => i.data_source).filter(Boolean))
   );
 
-  const coach = buildNutritionCoachRecommendations(mealTitle, totals, itemBreakdowns);
+  const coach = buildNutritionCoachRecommendations(
+    mealTitle,
+    totals,
+    itemBreakdowns,
+    userContext
+  );
 
   return {
     id: `scan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -92,7 +101,7 @@ async function buildNutritionReport(
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { imageBase64, mimeType, confirmedFoods } = body || {};
+    const { imageBase64, mimeType, confirmedFoods, userContext } = body || {};
 
     // Flow A: User confirmed or manually specified foods after low-confidence recognition
     if (Array.isArray(confirmedFoods) && confirmedFoods.length > 0) {
@@ -121,7 +130,13 @@ export async function POST(req: NextRequest) {
         new Set(cleaned.map((c) => c.cooking_method).filter((m): m is string => Boolean(m)))
       );
 
-      const report = await buildNutritionReport(mealTitle, 100, cookingMethods, cleaned);
+      const report = await buildNutritionReport(
+        mealTitle,
+        100,
+        cookingMethods,
+        cleaned,
+        userContext
+      );
       return NextResponse.json({ success: true, data: report });
     }
 
@@ -181,7 +196,8 @@ export async function POST(req: NextRequest) {
       recognition.meal_title,
       recognition.overall_confidence,
       recognition.cooking_methods,
-      recognition.items
+      recognition.items,
+      userContext
     );
 
     return NextResponse.json({ success: true, data: report });

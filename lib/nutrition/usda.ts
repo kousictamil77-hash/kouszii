@@ -1,5 +1,5 @@
 import { NutrientBreakdown } from '@/lib/types';
-import { createEmptyNutrientBreakdown } from './scaling';
+import { createEmptyNutrientBreakdown, normalizeNutrientBreakdown } from './scaling';
 import { findReferenceFoodMatch } from './indianAndCommonFoods';
 
 interface UsdaFoodNutrient {
@@ -61,6 +61,27 @@ function extractUsdaNutrient(nutrients: UsdaFoodNutrient[], idList: number[], nu
   return null;
 }
 
+function sumOptionalUsdaNutrients(
+  nutrients: UsdaFoodNutrient[],
+  idList: number[],
+  numList: string[]
+): number | null {
+  let hasAny = false;
+  let total = 0;
+  for (const n of nutrients) {
+    if (
+      (n.nutrientId !== undefined && idList.includes(n.nutrientId)) ||
+      (n.nutrientNumber !== undefined && numList.includes(String(n.nutrientNumber)))
+    ) {
+      if (typeof n.value === 'number' && Number.isFinite(n.value)) {
+        total += n.value;
+        hasAny = true;
+      }
+    }
+  }
+  return hasAny ? Math.round(total * 100) / 100 : null;
+}
+
 function mapUsdaNutrientsToBreakdown(nutrients: UsdaFoodNutrient[]): NutrientBreakdown {
   const breakdown = createEmptyNutrientBreakdown();
 
@@ -70,10 +91,24 @@ function mapUsdaNutrientsToBreakdown(nutrients: UsdaFoodNutrient[]): NutrientBre
   breakdown.macronutrients.carbs_g = extractUsdaNutrient(nutrients, [1005], ['205']);
   breakdown.macronutrients.total_fat_g = extractUsdaNutrient(nutrients, [1004], ['204']);
   breakdown.macronutrients.saturated_fat_g = extractUsdaNutrient(nutrients, [1258], ['606']);
+  breakdown.macronutrients.trans_fat_g = extractUsdaNutrient(nutrients, [1257], ['605']);
+  breakdown.macronutrients.monounsaturated_fat_g = extractUsdaNutrient(nutrients, [1292], ['645']);
+  breakdown.macronutrients.polyunsaturated_fat_g = extractUsdaNutrient(nutrients, [1293], ['646']);
   breakdown.macronutrients.fiber_g = extractUsdaNutrient(nutrients, [1079], ['291']);
   breakdown.macronutrients.sugar_g = extractUsdaNutrient(nutrients, [2000, 1063], ['269']);
+  breakdown.macronutrients.added_sugar_g = extractUsdaNutrient(nutrients, [1235], ['539']);
 
-  // Micronutrients (mg)
+  if (
+    typeof breakdown.macronutrients.carbs_g === 'number' &&
+    typeof breakdown.macronutrients.fiber_g === 'number'
+  ) {
+    breakdown.macronutrients.net_carbs_g = Math.max(
+      0,
+      Math.round((breakdown.macronutrients.carbs_g - breakdown.macronutrients.fiber_g) * 10) / 10
+    );
+  }
+
+  // Micronutrients (Minerals)
   breakdown.micronutrients.calcium_mg = extractUsdaNutrient(nutrients, [1087], ['301']);
   breakdown.micronutrients.iron_mg = extractUsdaNutrient(nutrients, [1089], ['303']);
   breakdown.micronutrients.magnesium_mg = extractUsdaNutrient(nutrients, [1090], ['304']);
@@ -81,18 +116,30 @@ function mapUsdaNutrientsToBreakdown(nutrients: UsdaFoodNutrient[]): NutrientBre
   breakdown.micronutrients.sodium_mg = extractUsdaNutrient(nutrients, [1093], ['307']);
   breakdown.micronutrients.zinc_mg = extractUsdaNutrient(nutrients, [1095], ['309']);
   breakdown.micronutrients.phosphorus_mg = extractUsdaNutrient(nutrients, [1091], ['305']);
+  breakdown.micronutrients.selenium_mcg = extractUsdaNutrient(nutrients, [1103], ['317']);
+  breakdown.micronutrients.copper_mg = extractUsdaNutrient(nutrients, [1098], ['312']);
+  breakdown.micronutrients.manganese_mg = extractUsdaNutrient(nutrients, [1101], ['315']);
 
   // Vitamins
   breakdown.vitamins.vitamin_a_mcg = extractUsdaNutrient(nutrients, [1106], ['320']);
   breakdown.vitamins.vitamin_b1_mg = extractUsdaNutrient(nutrients, [1165], ['404']);
   breakdown.vitamins.vitamin_b2_mg = extractUsdaNutrient(nutrients, [1166], ['405']);
   breakdown.vitamins.vitamin_b3_mg = extractUsdaNutrient(nutrients, [1167], ['406']);
+  breakdown.vitamins.vitamin_b5_mg = extractUsdaNutrient(nutrients, [1170], ['410']);
   breakdown.vitamins.vitamin_b6_mg = extractUsdaNutrient(nutrients, [1175], ['415']);
+  breakdown.vitamins.vitamin_b9_mcg = extractUsdaNutrient(nutrients, [1177, 1186, 1190], ['417', '431', '435']);
   breakdown.vitamins.vitamin_b12_mcg = extractUsdaNutrient(nutrients, [1178], ['418']);
   breakdown.vitamins.vitamin_c_mg = extractUsdaNutrient(nutrients, [1162], ['401']);
   breakdown.vitamins.vitamin_d_mcg = extractUsdaNutrient(nutrients, [1114], ['328']);
   breakdown.vitamins.vitamin_e_mg = extractUsdaNutrient(nutrients, [1109], ['323']);
   breakdown.vitamins.vitamin_k_mcg = extractUsdaNutrient(nutrients, [1185], ['430']);
+
+  // Other Nutrients
+  breakdown.other_nutrients = {
+    cholesterol_mg: extractUsdaNutrient(nutrients, [1253], ['601']),
+    omega_3_g: sumOptionalUsdaNutrients(nutrients, [1404, 1278, 1272], ['851', '629', '621']),
+    omega_6_g: sumOptionalUsdaNutrients(nutrients, [1316, 1271], ['675', '620']),
+  };
 
   return breakdown;
 }
@@ -195,7 +242,7 @@ export async function lookupVerifiedNutrition(
         matchedFoodName: refMatch.canonicalName,
         dataSource: refMatch.source,
         fdcId: null,
-        per100g: refMatch.per100g,
+        per100g: normalizeNutrientBreakdown(refMatch.per100g),
       };
     }
   }
@@ -222,7 +269,7 @@ export async function lookupVerifiedNutrition(
       matchedFoodName: fallbackRef.canonicalName,
       dataSource: fallbackRef.source,
       fdcId: null,
-      per100g: fallbackRef.per100g,
+      per100g: normalizeNutrientBreakdown(fallbackRef.per100g),
     };
   }
 
