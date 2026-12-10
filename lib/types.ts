@@ -329,8 +329,17 @@ export interface FoodLogEntry {
   item_breakdowns: MatchedFoodItemNutrition[];
   nutrition_sources: string[];
   image_thumbnail?: string | null;
+  client_scan_key?: string;
   logged_at: string;
   created_at: string;
+}
+
+export interface WaterIntakeEntry {
+  id: string;
+  user_id: string;
+  date: string; // YYYY-MM-DD
+  amount_ml: number;
+  logged_at: string;
 }
 
 export interface PersonalizedDailyTargets {

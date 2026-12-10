@@ -50,6 +50,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const {
       id,
+      client_scan_key,
       meal_type,
       food_name,
       portion_label,
@@ -105,6 +106,22 @@ export async function POST(req: NextRequest) {
 
     const session = await getVerifiedSession(req);
     if (session?.email) {
+      // Prevent duplicate saves for the same scan key or rapid double-click
+      const existingLogs = listServerFoodLogsForUser(session.email);
+      if (typeof client_scan_key === 'string' && client_scan_key.trim()) {
+        const duplicateByScan = existingLogs.find(
+          (l) => l.client_scan_key === client_scan_key.trim()
+        );
+        if (duplicateByScan) {
+          return NextResponse.json({
+            success: true,
+            data: duplicateByScan,
+            deduplicated: true,
+            persistedToServer: true,
+          });
+        }
+      }
+
       const entry: FoodLogEntry = {
         id:
           typeof id === 'string' && id.trim()
@@ -122,6 +139,9 @@ export async function POST(req: NextRequest) {
         item_breakdowns: Array.isArray(item_breakdowns) ? item_breakdowns : [],
         nutrition_sources: Array.isArray(nutrition_sources) ? nutrition_sources : [],
         image_thumbnail: typeof image_thumbnail === 'string' ? image_thumbnail : null,
+        ...(typeof client_scan_key === 'string' && client_scan_key.trim()
+          ? { client_scan_key: client_scan_key.trim() }
+          : {}),
         logged_at: logged_at || new Date().toISOString(),
         created_at: new Date().toISOString(),
       };

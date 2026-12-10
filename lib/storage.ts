@@ -16,6 +16,7 @@ import {
   WeeklyNutritionDay,
   MealType,
   PersonalizedDailyTargets,
+  WaterIntakeEntry,
 } from './types';
 import { DEMO_PROGRESS_LOGS, DEMO_USER_PROFILE, INITIAL_CATEGORIES, INITIAL_EXERCISES } from './mockData';
 import { calculateWorkoutStreak } from './calculations';
@@ -449,14 +450,21 @@ export const LocalStore = {
     entry: Omit<FoodLogEntry, 'id' | 'created_at' | 'user_id'> & { id?: string; user_id?: string }
   ): FoodLogEntry {
     const profile = this.getProfile();
+    const logs = this.getFoodLogs();
+
+    // Prevent duplicate food entries from double-clicks on the same scan key
+    if (entry.client_scan_key) {
+      const existing = logs.find((l) => l.client_scan_key === entry.client_scan_key);
+      if (existing) return existing;
+    }
+
     const created: FoodLogEntry = {
       ...entry,
       id: entry.id || `food-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       user_id: entry.user_id || profile.id || 'local-user',
       created_at: new Date().toISOString(),
     };
-    const logs = this.getFoodLogs();
-    this.saveFoodLogs([created, ...logs]);
+    this.saveFoodLogs([created, ...logs.filter((l) => l.id !== created.id)]);
     return created;
   },
 
@@ -535,12 +543,77 @@ export const LocalStore = {
     });
   },
 
-  getTodayWaterMl(): number {
+  getWaterEntries(dateStr?: string): WaterIntakeEntry[] {
+    if (typeof window === 'undefined') return [];
+    try {
+      const activeEmail = this.getCurrentUserEmail() || 'guest';
+      const raw = localStorage.getItem(`hw_water_entries_v2_${activeEmail.toLowerCase().trim()}`);
+      const all: WaterIntakeEntry[] = raw ? JSON.parse(raw) : [];
+      if (!dateStr) return all;
+      return all.filter((e) => e.date === dateStr);
+    } catch {
+      return [];
+    }
+  },
+
+  saveWaterEntries(entries: WaterIntakeEntry[]): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const activeEmail = this.getCurrentUserEmail() || 'guest';
+      localStorage.setItem(
+        `hw_water_entries_v2_${activeEmail.toLowerCase().trim()}`,
+        JSON.stringify(entries)
+      );
+      notifyUserChanged();
+    } catch {}
+  },
+
+  addWaterEntry(dateStr: string, amountMl: number, id?: string): WaterIntakeEntry {
+    const profile = this.getProfile();
+    const all = this.getWaterEntries();
+    const entry: WaterIntakeEntry = {
+      id: id || `water-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      user_id: profile.id || 'local-user',
+      date: dateStr,
+      amount_ml: Math.max(10, Math.min(5000, Math.round(amountMl))),
+      logged_at: new Date().toISOString(),
+    };
+    this.saveWaterEntries([entry, ...all.filter((e) => e.id !== entry.id)]);
+    return entry;
+  },
+
+  updateWaterEntry(id: string, amountMl: number): WaterIntakeEntry | null {
+    const all = this.getWaterEntries();
+    let updated: WaterIntakeEntry | null = null;
+    const next = all.map((e) => {
+      if (e.id === id) {
+        updated = { ...e, amount_ml: Math.max(10, Math.min(5000, Math.round(amountMl))) };
+        return updated;
+      }
+      return e;
+    });
+    if (updated) this.saveWaterEntries(next);
+    return updated;
+  },
+
+  deleteWaterEntry(id: string): boolean {
+    const all = this.getWaterEntries();
+    const next = all.filter((e) => e.id !== id);
+    if (next.length === all.length) return false;
+    this.saveWaterEntries(next);
+    return true;
+  },
+
+  getTodayWaterMl(dateStr?: string): number {
+    const targetDate = dateStr || new Date().toISOString().split('T')[0];
+    const entries = this.getWaterEntries(targetDate);
+    if (entries.length > 0) {
+      return entries.reduce((sum, e) => sum + (e.amount_ml || 0), 0);
+    }
     if (typeof window === 'undefined') return 0;
     try {
-      const todayStr = new Date().toISOString().split('T')[0];
       const activeEmail = this.getCurrentUserEmail() || 'guest';
-      const raw = localStorage.getItem(`hw_water_v1_${activeEmail}_${todayStr}`);
+      const raw = localStorage.getItem(`hw_water_v1_${activeEmail}_${targetDate}`);
       return raw ? Math.max(0, Number(raw) || 0) : 0;
     } catch {
       return 0;
@@ -548,17 +621,43 @@ export const LocalStore = {
   },
 
   addTodayWaterMl(deltaMl: number): number {
-    if (typeof window === 'undefined') return 0;
-    try {
-      const todayStr = new Date().toISOString().split('T')[0];
-      const activeEmail = this.getCurrentUserEmail() || 'guest';
-      const next = Math.max(0, Math.min(8000, this.getTodayWaterMl() + deltaMl));
-      localStorage.setItem(`hw_water_v1_${activeEmail}_${todayStr}`, String(next));
-      notifyUserChanged();
-      return next;
-    } catch {
-      return 0;
+    const todayStr = new Date().toISOString().split('T')[0];
+    if (deltaMl > 0) {
+      this.addWaterEntry(todayStr, deltaMl);
     }
+    return this.getTodayWaterMl(todayStr);
+  },
+
+  getDailyFatGoal(): number {
+    return this.getPersonalizedDailyTargets().daily_fat_target_g;
+  },
+
+  setDailyFatGoal(grams: number): UserProfile {
+    const profile = this.getProfile();
+    const cleanTarget = Math.max(20, Math.min(250, Math.round(grams)));
+    const updated: UserProfile = {
+      ...profile,
+      daily_fat_goal: cleanTarget,
+      updated_at: new Date().toISOString(),
+    };
+    this.saveProfile(updated);
+    return updated;
+  },
+
+  getDailyWaterGoalMl(): number {
+    return this.getPersonalizedDailyTargets().daily_water_target_ml;
+  },
+
+  setDailyWaterGoalMl(ml: number): UserProfile {
+    const profile = this.getProfile();
+    const cleanTarget = Math.max(500, Math.min(8000, Math.round(ml)));
+    const updated: UserProfile = {
+      ...profile,
+      daily_water_goal_ml: cleanTarget,
+      updated_at: new Date().toISOString(),
+    };
+    this.saveProfile(updated);
+    return updated;
   },
 
   getDailyProteinTarget(): number {
