@@ -165,7 +165,7 @@ export default function ProfileSetupPage() {
 
     setSaved(true);
     setTimeout(() => {
-      router.push('/dashboard');
+      router.push('/');
     }, 500);
   };
 
@@ -198,13 +198,22 @@ export default function ProfileSetupPage() {
         </div>
 
         {profile.profile_completed && (
-          <Link
-            href="/dashboard"
-            className="self-start sm:self-auto px-5 py-2.5 rounded-xl bg-[#202D49] hover:bg-[#151F35] border border-[#34415E] hover:border-[#06D6C7]/60 text-[#F8FAFC] text-xs font-bold flex items-center gap-2 transition-colors"
-          >
-            View Dashboard
-            <ArrowRight className="w-4 h-4 text-[#06D6C7]" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <Link
+              href="/"
+              className="px-5 py-2.5 rounded-xl bg-[#06D6C7] hover:bg-[#06D6C7]/90 text-[#101629] text-xs font-extrabold flex items-center gap-2 transition-colors"
+            >
+              Go to Overview
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/dashboard"
+              className="px-4 py-2.5 rounded-xl bg-[#202D49] hover:bg-[#151F35] border border-[#34415E] hover:border-[#06D6C7]/60 text-[#F8FAFC] text-xs font-bold flex items-center gap-2 transition-colors"
+            >
+              Dashboard
+              <ArrowRight className="w-4 h-4 text-[#06D6C7]" />
+            </Link>
+          </div>
         )}
       </div>
 
@@ -421,7 +430,7 @@ export default function ProfileSetupPage() {
               className="btn-neon-primary w-full py-3.5 rounded-xl font-extrabold text-xs flex items-center justify-center gap-2"
             >
               <Save className="w-4 h-4" />
-              Save &amp; Continue to Dashboard
+              Save &amp; Continue to Overview
             </button>
           </form>
 

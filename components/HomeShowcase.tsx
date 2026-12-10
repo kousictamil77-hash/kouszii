@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Play,
   Dumbbell,
@@ -17,6 +18,7 @@ import {
   LogIn,
 } from 'lucide-react';
 import { LocalStore } from '@/lib/storage';
+import { syncSupabaseSessionToLocalStore } from '@/lib/authSync';
 
 interface MotivationItem {
   id: string;
@@ -120,15 +122,24 @@ const PLATFORM_PILLARS = [
 ];
 
 export function HomeShowcase() {
+  const router = useRouter();
   const [hasActiveUser, setHasActiveUser] = useState(false);
   const [activePhoto, setActivePhoto] = useState<MotivationItem | null>(null);
 
   useEffect(() => {
-    setHasActiveUser(LocalStore.hasActiveUser());
+    const checkProfileFirst = async () => {
+      await syncSupabaseSessionToLocalStore();
+      if (LocalStore.hasActiveUser() && !LocalStore.isProfileSetupCompleted()) {
+        router.replace('/profile');
+        return;
+      }
+      setHasActiveUser(LocalStore.hasActiveUser());
+    };
+    checkProfileFirst();
     const syncAuth = () => setHasActiveUser(LocalStore.hasActiveUser());
     window.addEventListener('hw-user-changed', syncAuth);
     return () => window.removeEventListener('hw-user-changed', syncAuth);
-  }, []);
+  }, [router]);
 
   return (
     <div className="bg-black text-white">
