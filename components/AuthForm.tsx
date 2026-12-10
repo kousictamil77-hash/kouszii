@@ -282,8 +282,8 @@ export function AuthForm({ mode }: AuthFormProps) {
         </button>
       </div>
 
-      {/* Toggle Link */}
-      <div className="text-center pt-2 text-xs text-[#AAB5CC]">
+      {/* Toggle Link & Admin Portal */}
+      <div className="text-center pt-2 space-y-2 text-xs text-[#AAB5CC]">
         {mode === 'login' ? (
           <p>
             Don&apos;t have an account?{' '}
@@ -299,6 +299,14 @@ export function AuthForm({ mode }: AuthFormProps) {
             </Link>
           </p>
         )}
+        <div className="pt-2 border-t border-[#34415E]/60">
+          <Link
+            href="/admin/login"
+            className="text-[11px] font-semibold text-[#AAB5CC] hover:text-[#FF6685] transition-colors"
+          >
+            Administrator? Open Admin Login →
+          </Link>
+        </div>
       </div>
     </div>
   );

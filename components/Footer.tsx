@@ -90,6 +90,9 @@ export function Footer() {
             <Link href="/food-scanner" className="hover:text-[#06D6C7] transition-colors">
               Nutrition Hub
             </Link>
+            <Link href="/admin/login" className="hover:text-[#FF6685] transition-colors font-semibold">
+              Admin Portal
+            </Link>
           </div>
         </div>
       </div>

@@ -179,7 +179,11 @@ export function Navbar() {
     { href: '/tracker', label: 'Workout Tracker', icon: Activity },
     { href: '/food-scanner', label: 'AI Food Scanner', icon: ScanLine },
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    ...(sessionRole === 'admin' ? [{ href: '/admin', label: 'ADMIN', icon: ShieldAlert }] : []),
+    ...(sessionRole === 'admin'
+      ? [{ href: '/admin', label: 'ADMIN', icon: ShieldAlert }]
+      : sessionRole === null
+      ? [{ href: '/admin/login', label: 'Admin', icon: ShieldAlert }]
+      : []),
     { href: '/profile', label: 'Profile', icon: User },
   ];
 
