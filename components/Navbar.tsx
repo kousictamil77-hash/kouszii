@@ -198,16 +198,16 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 w-full px-2 sm:px-4 pt-2 sm:pt-3">
-      <div className="max-w-7xl mx-auto rounded-2xl bg-[#151F35]/80 backdrop-blur-2xl border border-[#34415E]/85 shadow-[0_12px_32px_-10px_rgba(6,214,199,0.22)] px-3 sm:px-5 h-16 flex items-center justify-between transition-all">
+      <div className="max-w-7xl mx-auto rounded-2xl bg-black/70 backdrop-blur-2xl border border-white/12 shadow-[0_14px_38px_-10px_rgba(0,0,0,0.85)] px-3 sm:px-5 h-16 flex items-center justify-between transition-all">
         
         {/* Brand Logo */}
         <div className="flex items-center gap-3">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#06D6C7] via-[#3B82F6] to-[#8B5CF6] flex items-center justify-center shadow-glow-neon group-hover:scale-105 transition-transform">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#06D6C7] via-zinc-800 to-black border border-[#06D6C7]/45 flex items-center justify-center shadow-[0_0_20px_-4px_rgba(6,214,199,0.45)] group-hover:scale-105 transition-transform">
               <Flame className="w-5 h-5 text-white" />
             </div>
             <div>
-              <span className="text-lg font-extrabold tracking-tight text-[#F8FAFC] flex items-center gap-1.5 font-heading">
+              <span className="text-lg font-extrabold tracking-tight text-white flex items-center gap-1.5 font-heading">
                 FitPulse
               </span>
               <span className="block text-[10px] text-[#06D6C7] font-semibold -mt-1 tracking-widest uppercase">Smart Fitness</span>
@@ -216,7 +216,7 @@ export function Navbar() {
         </div>
 
         {/* Desktop Navigation Links */}
-        <nav className="hidden lg:flex items-center gap-1 bg-[#101629]/55 p-1 rounded-xl border border-[#34415E]/60">
+        <nav className="hidden lg:flex items-center gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/10">
           {navLinks.map((link) => {
             const Icon = link.icon;
             const active = isActive(link.href);
@@ -224,14 +224,17 @@ export function Navbar() {
               <Link
                 key={link.href}
                 href={link.href}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
+                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
                   active
-                    ? 'bg-gradient-to-r from-[#06D6C7]/20 to-[#8B5CF6]/25 text-[#F8FAFC] border border-[#06D6C7]/50 shadow-[0_0_16px_-4px_rgba(6,214,199,0.45)]'
-                    : 'text-[#AAB5CC] hover:text-[#F8FAFC] hover:bg-[#202D49]/80 border border-transparent'
+                    ? 'bg-white/[0.1] text-white border border-[#06D6C7]/60 shadow-[0_0_16px_-5px_rgba(6,214,199,0.55)]'
+                    : 'text-zinc-300 hover:text-white hover:bg-white/[0.07] hover:-translate-y-0.5 border border-transparent'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#06D6C7]' : 'text-[#AAB5CC]'}`} />
+                <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#06D6C7]' : 'text-zinc-400'}`} />
                 <span>{link.label}</span>
+                {active && (
+                  <span className="absolute -bottom-1 left-3 right-3 h-0.5 rounded-full bg-[#06D6C7]" />
+                )}
               </Link>
             );
           })}
@@ -241,7 +244,7 @@ export function Navbar() {
         <div className="hidden lg:flex items-center gap-2.5">
           <Link
             href="/tracker"
-            className="btn-neon-primary flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold uppercase tracking-wider"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold uppercase tracking-wider bg-white text-black hover:bg-[#06D6C7] hover:text-black shadow-[0_8px_22px_-6px_rgba(6,214,199,0.4)] transition-all hover:-translate-y-0.5 active:scale-95"
           >
             <PlusCircle className="w-4 h-4" />
             Start Workout
@@ -259,17 +262,17 @@ export function Navbar() {
               )}
               <Link
                 href={sessionRole === 'admin' ? '/admin' : '/profile'}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#F8FAFC] bg-[#202D49]/90 border border-[#34415E] hover:border-[#06D6C7]/60 transition-colors"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-white/[0.06] border border-white/15 hover:border-[#06D6C7]/60 transition-colors"
                 title={sessionRole === 'admin' ? 'Admin Control Panel' : 'Profile Settings'}
               >
-                <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-[#06D6C7]/30 to-[#8B5CF6]/30 text-[#06D6C7] border border-[#06D6C7]/40 flex items-center justify-center text-xs font-bold">
+                <div className="w-6 h-6 rounded-full bg-[#06D6C7]/15 text-[#06D6C7] border border-[#06D6C7]/45 flex items-center justify-center text-xs font-bold">
                   {activeAccountLabel[0].toUpperCase()}
                 </div>
                 <span className="max-w-[110px] truncate">{activeAccountLabel}</span>
               </Link>
               <button
                 onClick={handleSignOut}
-                className="p-2 rounded-xl text-[#AAB5CC] hover:text-[#FF6685] hover:bg-[#FF6685]/10 border border-transparent hover:border-[#FF6685]/30 transition-colors"
+                className="p-2 rounded-xl text-zinc-400 hover:text-[#FF6685] hover:bg-[#FF6685]/10 border border-transparent hover:border-[#FF6685]/30 transition-colors"
                 title="Sign Out"
               >
                 <LogOut className="w-4 h-4" />
@@ -278,7 +281,7 @@ export function Navbar() {
           ) : (
             <Link
               href="/auth/login"
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-[#F8FAFC] bg-[#202D49]/85 hover:bg-[#202D49] border border-[#34415E] hover:border-[#06D6C7]/50 transition-colors"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-[#06D6C7]/60 transition-colors"
             >
               <User className="w-3.5 h-3.5 text-[#06D6C7]" />
               Sign In
@@ -290,14 +293,14 @@ export function Navbar() {
         <div className="flex lg:hidden items-center gap-2">
           <Link
             href="/tracker"
-            className="btn-neon-primary px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1"
+            className="px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 bg-white text-black hover:bg-[#06D6C7] transition-colors"
           >
             <PlusCircle className="w-4 h-4" />
             <span className="hidden sm:inline">Workout</span>
           </Link>
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 rounded-xl text-[#AAB5CC] hover:text-[#F8FAFC] hover:bg-[#202D49] border border-[#34415E]/80 focus:outline-none transition-colors"
+            className="p-2 rounded-xl text-zinc-300 hover:text-white hover:bg-white/10 border border-white/15 focus:outline-none transition-colors"
             aria-label="Toggle menu"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -307,7 +310,7 @@ export function Navbar() {
 
       {/* Mobile Dropdown Menu */}
       {mobileMenuOpen && (
-        <div className="lg:hidden mt-2 max-w-7xl mx-auto rounded-2xl border border-[#34415E] bg-[#151F35]/95 backdrop-blur-2xl px-4 pt-3 pb-5 space-y-2 shadow-glass animate-fadeInUp">
+        <div className="lg:hidden mt-2 max-w-7xl mx-auto rounded-2xl border border-white/15 bg-black/95 backdrop-blur-2xl px-4 pt-3 pb-5 space-y-2 shadow-2xl animate-fadeInUp">
           {navLinks.map((link) => {
             const Icon = link.icon;
             const active = isActive(link.href);
@@ -318,21 +321,21 @@ export function Navbar() {
                 onClick={() => setMobileMenuOpen(false)}
                 className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all ${
                   active
-                    ? 'bg-gradient-to-r from-[#06D6C7]/20 to-[#8B5CF6]/25 text-[#F8FAFC] border border-[#06D6C7]/50'
-                    : 'text-[#AAB5CC] hover:bg-[#202D49] hover:text-[#F8FAFC]'
+                    ? 'bg-white/[0.1] text-white border border-[#06D6C7]/60'
+                    : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
                 }`}
               >
-                <Icon className={`w-4 h-4 ${active ? 'text-[#06D6C7]' : 'text-[#AAB5CC]'}`} />
+                <Icon className={`w-4 h-4 ${active ? 'text-[#06D6C7]' : 'text-zinc-400'}`} />
                 {link.label}
               </Link>
             );
           })}
 
-          <div className="pt-3 border-t border-[#34415E] flex flex-col gap-2">
+          <div className="pt-3 border-t border-white/15 flex flex-col gap-2">
             <Link
               href="/tracker"
               onClick={() => setMobileMenuOpen(false)}
-              className="btn-neon-primary flex items-center justify-center gap-2 w-full py-3 rounded-xl text-sm font-extrabold"
+              className="flex items-center justify-center gap-2 w-full py-3 rounded-xl text-sm font-extrabold bg-white text-black hover:bg-[#06D6C7] transition-colors"
             >
               <PlusCircle className="w-4 h-4" />
               Start Workout
@@ -353,7 +356,7 @@ export function Navbar() {
               <Link
                 href="/auth/login"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl text-sm font-semibold text-[#F8FAFC] bg-[#202D49] border border-[#34415E]"
+                className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl text-sm font-semibold text-white bg-white/[0.07] border border-white/15"
               >
                 <User className="w-4 h-4 text-[#06D6C7]" />
                 Sign In / Sign Up

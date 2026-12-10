@@ -4,16 +4,16 @@
 
 @layer base {
   :root {
-    --background: #101629;
-    --secondary-bg: #151F35;
-    --card-bg: #202D49;
-    --card-border: #34415E;
+    --background: #050608;
+    --secondary-bg: #0C0E13;
+    --card-bg: #121620;
+    --card-border: rgba(255, 255, 255, 0.12);
     --neon-purple: #8B5CF6;
     --neon-cyan: #06D6C7;
     --neon-lime: #A3E635;
     --neon-coral: #FF6685;
-    --foreground: #F8FAFC;
-    --text-secondary: #AAB5CC;
+    --foreground: #FFFFFF;
+    --text-secondary: #A1A1AA;
   }
 
   body {
@@ -28,14 +28,14 @@
     height: 7px;
   }
   ::-webkit-scrollbar-track {
-    background: #101629;
+    background: #050608;
   }
   ::-webkit-scrollbar-thumb {
-    background: #34415E;
+    background: #27272A;
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #8B5CF6;
+    background: #06D6C7;
   }
 }
 

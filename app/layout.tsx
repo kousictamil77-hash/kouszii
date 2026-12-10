@@ -35,41 +35,41 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="dark scroll-smooth">
-      <body className="min-h-screen bg-[#101629] text-[#F8FAFC] flex flex-col antialiased selection:bg-[#06D6C7] selection:text-[#101629] relative">
-        {/* Abstract Fitness Grid Pattern */}
-        <div className="fixed inset-0 pointer-events-none z-0 neon-grid-pattern opacity-60" />
+      <body className="min-h-screen bg-[#050608] text-white flex flex-col antialiased selection:bg-[#06D6C7] selection:text-black relative">
+        {/* Subtle Abstract Grid Pattern */}
+        <div className="fixed inset-0 pointer-events-none z-0 neon-grid-pattern opacity-35" />
 
-        {/* Subtle Animated Purple & Cyan Ambient Neon Lighting */}
+        {/* Subtle Monochrome & Restrained Cyan Ambient Lighting */}
         <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-          <div className="absolute -top-36 -left-28 w-[520px] h-[520px] rounded-full bg-[#8B5CF6]/18 blur-[130px] animate-ambient-slow" />
+          <div className="absolute -top-36 -left-28 w-[520px] h-[520px] rounded-full bg-white/[0.03] blur-[140px] animate-ambient-slow" />
           <div
-            className="absolute top-1/4 -right-32 w-[540px] h-[540px] rounded-full bg-[#06D6C7]/14 blur-[135px] animate-ambient-slow"
+            className="absolute top-1/4 -right-32 w-[540px] h-[540px] rounded-full bg-[#06D6C7]/[0.07] blur-[145px] animate-ambient-slow"
             style={{ animationDelay: '-5s' }}
           />
           <div
-            className="absolute -bottom-40 left-1/3 w-[480px] h-[480px] rounded-full bg-[#3B82F6]/12 blur-[140px] animate-ambient-slow"
+            className="absolute -bottom-40 left-1/3 w-[480px] h-[480px] rounded-full bg-zinc-500/[0.06] blur-[140px] animate-ambient-slow"
             style={{ animationDelay: '-9s' }}
           />
         </div>
 
-        {/* Global Ambient Lightfall WebGL Layer */}
-        <div className="fixed inset-0 pointer-events-none z-0 opacity-35">
+        {/* Global Ambient Lightfall WebGL Layer (subtle obsidian tint) */}
+        <div className="fixed inset-0 pointer-events-none z-0 opacity-20">
           <Lightfall
-            colors={['#06D6C7', '#8B5CF6', '#3B82F6', '#A3E635']}
-            backgroundColor="#101629"
-            speed={0.55}
-            streakCount={5}
-            streakWidth={1.1}
+            colors={['#06D6C7', '#E4E4E7', '#71717A', '#06D6C7']}
+            backgroundColor="#050608"
+            speed={0.45}
+            streakCount={4}
+            streakWidth={1.0}
             streakLength={1}
-            glow={0.95}
-            density={0.65}
-            twinkle={1}
+            glow={0.75}
+            density={0.5}
+            twinkle={0.8}
             zoom={2.2}
-            backgroundGlow={0.35}
-            opacity={0.7}
+            backgroundGlow={0.2}
+            opacity={0.55}
             mouseInteraction={true}
-            mouseStrength={0.65}
-            mouseRadius={0.7}
+            mouseStrength={0.45}
+            mouseRadius={0.6}
           />
         </div>
 

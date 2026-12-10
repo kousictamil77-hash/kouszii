@@ -4,7 +4,7 @@ import { Flame, ShieldCheck, Globe, Zap, ArrowUpRight } from 'lucide-react';
 
 export function Footer() {
   return (
-    <footer className="border-t border-[#34415E]/80 bg-[#151F35]/90 backdrop-blur-xl pt-12 pb-8 text-[#AAB5CC] text-sm mt-12">
+    <footer className="border-t border-white/10 bg-black/95 backdrop-blur-xl pt-12 pb-8 text-zinc-400 text-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-10">
           {/* Col 1: Brand & Mission */}
@@ -81,7 +81,7 @@ export function Footer() {
         </div>
 
         {/* Bottom Bar */}
-        <div className="pt-6 border-t border-[#34415E]/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#AAB5CC]">
+        <div className="pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-400">
           <p>© {new Date().getFullYear()} FitPulse. Precision Fitness &amp; Smart Nutrition.</p>
           <div className="flex items-center gap-6">
             <Link href="/exercises" className="hover:text-[#06D6C7] transition-colors">
