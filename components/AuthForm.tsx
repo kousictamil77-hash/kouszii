@@ -32,7 +32,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       return;
     }
 
-    if (isSupabaseConfigured()) {
+      if (isSupabaseConfigured()) {
       try {
         const supabase = createClient();
         if (supabase) {
@@ -56,10 +56,23 @@ export function AuthForm({ mode }: AuthFormProps) {
                 setLoading(false);
                 return;
               }
-              console.warn('Supabase endpoint unreachable during sign up, falling back to local mode.');
+              console.warn('Supabase endpoint unreachable during sign up, falling back to server auth.');
             } else {
-              const userEmail = data.user?.email || email;
+              const userEmail = (data.user?.email || email).toLowerCase().trim();
               const userName = data.user?.user_metadata?.full_name || fullName || email.split('@')[0];
+
+              const apiRes = await fetch('/api/auth/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: userEmail, password, fullName: userName }),
+              });
+              const apiData = await apiRes.json().catch(() => null);
+              if (!apiRes.ok) {
+                setErrorMsg(apiData?.error || 'Registration failed.');
+                setLoading(false);
+                return;
+              }
+
               LocalStore.setCurrentUser(userEmail, userName, true);
 
               if (data.session) {
@@ -88,45 +101,78 @@ export function AuthForm({ mode }: AuthFormProps) {
                 setLoading(false);
                 return;
               }
-              console.warn('Supabase endpoint unreachable during sign in, falling back to local mode.');
+              console.warn('Supabase endpoint unreachable during sign in, falling back to server auth.');
             } else {
-              const userEmail = data.user?.email || email;
+              const userEmail = (data.user?.email || email).toLowerCase().trim();
               const userName = data.user?.user_metadata?.full_name || email.split('@')[0];
-              LocalStore.setCurrentUser(userEmail, userName, false);
 
+              const apiRes = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: userEmail, password }),
+              });
+              const apiData = await apiRes.json().catch(() => null);
+              if (!apiRes.ok) {
+                setErrorMsg(apiData?.error || 'Sign-in rejected by server.');
+                setLoading(false);
+                return;
+              }
+
+              LocalStore.setCurrentUser(userEmail, userName, false);
               router.push('/profile');
               return;
             }
           }
         }
       } catch (err) {
-        console.warn('Supabase auth exception, falling back to local demo mode:', err);
+        console.warn('Supabase auth exception, falling back to server auth:', err);
       }
     }
 
-    // Demo Mode fallback
-    setTimeout(() => {
+    // Server-backed session & password verification (role strictly forced to 'user')
+    try {
       const cleanEmail = email.toLowerCase().trim();
-      const usersDB = JSON.parse(localStorage.getItem('hw_users_db_v1') || '{}');
-      const storedName = usersDB[cleanEmail]?.full_name || usersDB[email]?.full_name;
-      const updatedName = mode === 'signup'
-        ? (fullName.trim() || cleanEmail.split('@')[0])
-        : (storedName || cleanEmail.split('@')[0]);
+      const endpoint = mode === 'signup' ? '/api/auth/register' : '/api/auth/login';
+      const apiRes = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: cleanEmail,
+          password,
+          fullName: fullName.trim() || undefined,
+        }),
+      });
+      const apiData = await apiRes.json().catch(() => null);
 
-      if (mode === 'signup' || !usersDB[cleanEmail]) {
-        usersDB[cleanEmail] = { full_name: updatedName };
-        localStorage.setItem('hw_users_db_v1', JSON.stringify(usersDB));
+      if (!apiRes.ok || !apiData?.success) {
+        setErrorMsg(apiData?.error || 'Authentication failed. Please check your credentials.');
+        setLoading(false);
+        return;
       }
 
-      LocalStore.setCurrentUser(cleanEmail, updatedName, mode === 'signup');
+      const resolvedName = apiData.user?.full_name || fullName.trim() || cleanEmail.split('@')[0];
+      LocalStore.setCurrentUser(cleanEmail, resolvedName, mode === 'signup');
       setLoading(false);
       router.push('/profile');
-    }, 600);
+      router.refresh();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Unable to connect to authentication service.');
+      setLoading(false);
+    }
   };
 
-  const handleGuestLogin = () => {
+  const handleGuestLogin = async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      await fetch('/api/auth/guest', { method: 'POST' });
+    } catch {
+      // Allow local demo guest fallback if offline
+    }
     LocalStore.setCurrentUser('demo.athlete@smartfitness.org', 'Alex Rivera', false);
+    setLoading(false);
     router.push('/profile');
+    router.refresh();
   };
 
   return (

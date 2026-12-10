@@ -1,8 +1,12 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { INITIAL_CATEGORIES, INITIAL_EXERCISES } from '@/lib/mockData';
+import { requireAdmin } from '@/lib/auth/session';
 
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const auth = await requireAdmin(request);
+  if (!auth.ok) return auth.response;
+
   try {
     const supabase = createServerSupabaseClient();
 

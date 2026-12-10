@@ -6,11 +6,13 @@
 export type FitnessDifficulty = 'beginner' | 'intermediate' | 'advanced';
 export type WorkoutIntensity = 'low' | 'medium' | 'high';
 export type CategorySlug = 'upper-body' | 'core' | 'lower-body' | 'cardio' | 'full-body';
+export type UserRole = 'user' | 'admin';
 
 export interface UserProfile {
   id: string;
   email: string;
   full_name: string;
+  role?: UserRole;
   avatar_url?: string | null;
   weight_kg: number;
   height_cm: number;
@@ -133,6 +135,22 @@ export interface ApiResponse<T = any> {
   data?: T;
   error?: string;
   message?: string;
+}
+
+export interface AuthSessionUser {
+  id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+}
+
+export interface SiteSettings {
+  site_name: string;
+  allow_public_signup: boolean;
+  default_daily_calorie_goal: number;
+  default_daily_protein_goal: number;
+  maintenance_banner: string;
+  updated_at: string;
 }
 
 // ==========================================

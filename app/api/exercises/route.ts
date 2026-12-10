@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { INITIAL_EXERCISES } from '@/lib/mockData';
+import { requireAdmin } from '@/lib/auth/session';
 
 export async function GET(request: NextRequest) {
   try {
@@ -67,6 +68,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireAdmin(request);
+  if (!auth.ok) return auth.response;
+
   try {
     const body = await request.json();
     const supabase = createServerSupabaseClient();

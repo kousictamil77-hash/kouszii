@@ -153,19 +153,21 @@ export const LocalStore = {
   saveProfile(profile: UserProfile): void {
     if (typeof window === 'undefined') return;
     try {
-      const activeEmail = this.getCurrentUserEmail() || profile.email;
+      const { role: _ignoredRole, ...safeProfile } = profile;
+      const activeEmail = this.getCurrentUserEmail() || safeProfile.email;
       if (activeEmail) {
         const cleanEmail = activeEmail.toLowerCase().trim();
         const normalizedProfile: UserProfile = {
-          ...profile,
+          ...safeProfile,
           email: cleanEmail,
+          role: 'user',
         };
         const userProfileKey = `hw_profile_v2_${cleanEmail}`;
         localStorage.setItem(userProfileKey, JSON.stringify(normalizedProfile));
         localStorage.setItem(CURRENT_USER_KEY, cleanEmail);
         localStorage.setItem(PROFILE_KEY, JSON.stringify(normalizedProfile));
       } else {
-        localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+        localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...safeProfile, role: 'user' }));
       }
       notifyUserChanged();
     } catch {}

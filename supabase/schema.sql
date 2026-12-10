@@ -571,3 +571,71 @@ CREATE POLICY "Users can update their own food logs"
 DROP POLICY IF EXISTS "Users can delete their own food logs" ON public.food_logs;
 CREATE POLICY "Users can delete their own food logs"
     ON public.food_logs FOR DELETE USING (auth.uid() = user_id);
+
+-- ============================================================================
+-- 11. ROLE-BASED ACCESS CONTROL (RBAC) & ADMIN SETTINGS
+-- ============================================================================
+
+ALTER TABLE public.profiles
+    ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+    ADD COLUMN IF NOT EXISTS password_hash TEXT;
+
+-- Ensure every public signup always receives the default 'user' role (never client-supplied 'admin')
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER AS $$
+BEGIN
+    INSERT INTO public.profiles (id, email, full_name, avatar_url, role)
+    VALUES (
+        new.id,
+        new.email,
+        COALESCE(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
+        new.raw_user_meta_data->>'avatar_url',
+        'user'
+    );
+    RETURN new;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Prevent normal users from escalating their own role via direct Supabase updates
+CREATE OR REPLACE FUNCTION public.prevent_role_self_escalation()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.role IS DISTINCT FROM OLD.role AND auth.role() <> 'service_role' THEN
+        RAISE EXCEPTION 'Unauthorized: cannot modify user role';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS enforce_profile_role_protection ON public.profiles;
+CREATE TRIGGER enforce_profile_role_protection
+    BEFORE UPDATE ON public.profiles
+    FOR EACH ROW EXECUTE PROCEDURE public.prevent_role_self_escalation();
+
+CREATE TABLE IF NOT EXISTS public.admin_settings (
+    id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    site_name TEXT NOT NULL DEFAULT 'FitPulse',
+    allow_public_signup BOOLEAN NOT NULL DEFAULT true,
+    default_daily_calorie_goal INTEGER NOT NULL DEFAULT 2000,
+    default_daily_protein_goal INTEGER NOT NULL DEFAULT 90,
+    maintenance_banner TEXT DEFAULT '',
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+INSERT INTO public.admin_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE public.admin_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow public read of site settings" ON public.admin_settings;
+CREATE POLICY "Allow public read of site settings"
+    ON public.admin_settings FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS "Only admins can modify site settings" ON public.admin_settings;
+CREATE POLICY "Only admins can modify site settings"
+    ON public.admin_settings FOR ALL
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.profiles p
+            WHERE p.id = auth.uid() AND p.role = 'admin'
+        )
+    );

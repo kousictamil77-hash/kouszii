@@ -2,10 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { resolveExerciseVideoPaths } from '@/lib/exerciseVideos';
+import { requireAdmin } from '@/lib/auth/session';
 
 const MAX_VIDEO_BYTES = 25 * 1024 * 1024; // 25 MB
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdmin(req);
+  if (!auth.ok) return auth.response;
+
   try {
     const formData = await req.formData();
     const file = formData.get('file');

@@ -25,8 +25,36 @@ export function Navbar() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userName, setUserName] = useState<string | null>(null);
+  const [sessionRole, setSessionRole] = useState<'user' | 'admin' | null>(null);
+  const [adminDisplayName, setAdminDisplayName] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+
+    const loadServerSession = async () => {
+      try {
+        const res = await fetch('/api/auth/session', { cache: 'no-store' });
+        const data = await res.json().catch(() => null);
+        if (cancelled) return;
+        if (data?.authenticated && data?.user) {
+          setSessionRole(data.user.role === 'admin' ? 'admin' : 'user');
+          if (data.user.role === 'admin') {
+            setAdminDisplayName(data.user.full_name || data.user.email || 'Admin');
+          } else {
+            setAdminDisplayName(null);
+          }
+        } else {
+          setSessionRole(null);
+          setAdminDisplayName(null);
+        }
+      } catch {
+        if (!cancelled) {
+          setSessionRole(null);
+          setAdminDisplayName(null);
+        }
+      }
+    };
+
     const loadLocalProfile = () => {
       if (!LocalStore.hasActiveUser()) {
         setUserName(null);
@@ -43,6 +71,7 @@ export function Navbar() {
     };
 
     const syncUser = () => {
+      loadServerSession();
       if (isSupabaseConfigured()) {
         const supabase = createClient();
         if (supabase) {
@@ -73,7 +102,10 @@ export function Navbar() {
 
     syncUser();
 
-    const handleUserChanged = () => loadLocalProfile();
+    const handleUserChanged = () => {
+      loadLocalProfile();
+      loadServerSession();
+    };
     window.addEventListener('hw-user-changed', handleUserChanged);
 
     let unsubscribe: (() => void) | undefined;
@@ -100,12 +132,17 @@ export function Navbar() {
     }
 
     return () => {
+      cancelled = true;
       window.removeEventListener('hw-user-changed', handleUserChanged);
       if (unsubscribe) unsubscribe();
     };
   }, [pathname]);
 
   const handleSignOut = async () => {
+    const wasAdmin = sessionRole === 'admin';
+    try {
+      await fetch(wasAdmin ? '/api/admin/logout' : '/api/auth/logout', { method: 'POST' });
+    } catch {}
     LocalStore.setCurrentUser(null);
     if (isSupabaseConfigured()) {
       const supabase = createClient();
@@ -114,7 +151,9 @@ export function Navbar() {
       }
     }
     setUserName(null);
-    window.location.href = '/auth/login';
+    setSessionRole(null);
+    setAdminDisplayName(null);
+    window.location.href = wasAdmin ? '/admin/login' : '/auth/login';
   };
 
   const navLinks = [
@@ -124,8 +163,11 @@ export function Navbar() {
     { href: '/food-scanner', label: 'AI Food Scanner', icon: ScanLine },
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/profile', label: 'Profile', icon: User },
-    { href: '/admin', label: 'Admin', icon: ShieldAlert },
+    ...(sessionRole === 'admin' ? [{ href: '/admin', label: 'Admin', icon: ShieldAlert }] : []),
   ];
+
+  const activeAccountLabel =
+    sessionRole === 'admin' ? adminDisplayName || 'Administrator' : userName;
 
   const isActive = (path: string) => {
     if (path === '/' && pathname === '/') return true;
@@ -184,17 +226,25 @@ export function Navbar() {
             Start Workout
           </Link>
 
-          {userName ? (
+          {activeAccountLabel ? (
             <div className="flex items-center gap-2">
+              {sessionRole === 'admin' && (
+                <Link
+                  href="/admin"
+                  className="px-2.5 py-1 rounded-full bg-[#FF6685]/20 border border-[#FF6685]/45 text-[#FF6685] text-[10px] font-extrabold uppercase tracking-wider"
+                >
+                  ADMIN
+                </Link>
+              )}
               <Link
-                href="/profile"
+                href={sessionRole === 'admin' ? '/admin' : '/profile'}
                 className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#F8FAFC] bg-[#202D49]/90 border border-[#34415E] hover:border-[#06D6C7]/60 transition-colors"
-                title="Profile Settings"
+                title={sessionRole === 'admin' ? 'Admin Control Panel' : 'Profile Settings'}
               >
                 <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-[#06D6C7]/30 to-[#8B5CF6]/30 text-[#06D6C7] border border-[#06D6C7]/40 flex items-center justify-center text-xs font-bold">
-                  {userName[0].toUpperCase()}
+                  {activeAccountLabel[0].toUpperCase()}
                 </div>
-                <span className="max-w-[110px] truncate">{userName}</span>
+                <span className="max-w-[110px] truncate">{activeAccountLabel}</span>
               </Link>
               <button
                 onClick={handleSignOut}
@@ -267,7 +317,7 @@ export function Navbar() {
               Start Workout
             </Link>
 
-            {userName ? (
+            {activeAccountLabel ? (
               <button
                 onClick={() => {
                   setMobileMenuOpen(false);
@@ -276,7 +326,7 @@ export function Navbar() {
                 className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl text-sm font-semibold text-[#FF6685] bg-[#FF6685]/10 border border-[#FF6685]/30 transition-colors"
               >
                 <LogOut className="w-4 h-4" />
-                Sign Out
+                {sessionRole === 'admin' ? 'Admin Sign Out' : 'Sign Out'}
               </button>
             ) : (
               <Link
