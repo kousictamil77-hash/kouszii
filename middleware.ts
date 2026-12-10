@@ -23,6 +23,13 @@ export async function middleware(req: NextRequest) {
   const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   const session = await verifySessionTokenEdge(token);
 
+  if (pathname === '/') {
+    if (!session) {
+      return NextResponse.redirect(new URL('/auth/login', req.url));
+    }
+    return NextResponse.next();
+  }
+
   if (pathname.startsWith('/api/admin')) {
     if (!session) {
       return NextResponse.json(
@@ -54,5 +61,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/api/admin/:path*'],
+  matcher: ['/', '/admin/:path*', '/api/admin/:path*'],
 };

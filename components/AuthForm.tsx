@@ -76,7 +76,7 @@ export function AuthForm({ mode }: AuthFormProps) {
               LocalStore.setCurrentUser(userEmail, userName, true);
 
               if (data.session) {
-                router.push('/profile');
+                window.location.href = '/';
               } else {
                 setSuccessMsg('Account created! Please check your email for confirmation or sign in.');
                 setLoading(false);
@@ -119,7 +119,7 @@ export function AuthForm({ mode }: AuthFormProps) {
               }
 
               LocalStore.setCurrentUser(userEmail, userName, false);
-              router.push('/profile');
+              window.location.href = '/';
               return;
             }
           }
@@ -153,8 +153,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       const resolvedName = apiData.user?.full_name || fullName.trim() || cleanEmail.split('@')[0];
       LocalStore.setCurrentUser(cleanEmail, resolvedName, mode === 'signup');
       setLoading(false);
-      router.push('/profile');
-      router.refresh();
+      window.location.href = '/';
     } catch (err: any) {
       setErrorMsg(err?.message || 'Unable to connect to authentication service.');
       setLoading(false);
@@ -171,8 +170,7 @@ export function AuthForm({ mode }: AuthFormProps) {
     }
     LocalStore.setCurrentUser('demo.athlete@smartfitness.org', 'Alex Rivera', false);
     setLoading(false);
-    router.push('/profile');
-    router.refresh();
+    window.location.href = '/';
   };
 
   return (
