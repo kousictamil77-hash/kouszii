@@ -101,7 +101,18 @@ export default function TrackerPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    <div className="relative min-h-screen w-full overflow-hidden">
+      {/* Uploaded Workout Tracker Motivational Background ("YOUR MIND IS YOUR ONLY LIMIT.") */}
+      <div aria-hidden="true" className="fixed inset-0 pointer-events-none z-0 bg-black">
+        <div
+          className="absolute inset-0 w-full h-full bg-no-repeat bg-cover bg-[position:center_20%] md:bg-[position:center_25%] opacity-45 contrast-110"
+          style={{ backgroundImage: "url('/images/tracker-spartan-limit.png')" }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/48 to-[#050608]/95" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(0,0,0,0.82)_100%)]" />
+      </div>
+
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
       
       {/* Toast Alert */}
       {successToast && (
@@ -312,6 +323,7 @@ export default function TrackerPage() {
         onWorkoutSaved={handleWorkoutSaved}
         initialExercise={selectedQuickExercise}
       />
+      </div>
     </div>
   );
 }

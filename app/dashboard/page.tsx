@@ -97,7 +97,18 @@ export default function DashboardPage() {
   const bmiInfo = calculateBMI(profile.weight_kg, profile.height_cm);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    <div className="relative min-h-screen w-full overflow-hidden">
+      {/* Uploaded Dashboard Motivational Background ("DISCIPLINE") */}
+      <div aria-hidden="true" className="fixed inset-0 pointer-events-none z-0 bg-black">
+        <div
+          className="absolute inset-0 w-full h-full bg-no-repeat bg-cover bg-[position:center_30%] md:bg-[position:center_38%] opacity-45 contrast-110"
+          style={{ backgroundImage: "url('/images/dashboard-discipline.png')" }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/50 to-[#050608]/95" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(0,0,0,0.82)_100%)]" />
+      </div>
+
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
 
       {/* Dashboard Top Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -325,6 +336,7 @@ export default function DashboardPage() {
         )}
       </div>
 
+      </div>
     </div>
   );
 }
