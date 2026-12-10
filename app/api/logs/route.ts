@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { DEMO_PROGRESS_LOGS } from '@/lib/mockData';
+import { getVerifiedSession } from '@/lib/auth/session';
+import { recordAnalyticsEvent } from '@/lib/analytics/serverAnalyticsStore';
 
 export async function GET(request: NextRequest) {
   try {
+    const session = await getVerifiedSession(request);
+    await recordAnalyticsEvent({
+      event_type: 'workout',
+      user_email: session?.email || null,
+      path: '/tracker',
+    });
+
     const supabase = createServerSupabaseClient();
 
     if (supabase) {
@@ -56,6 +65,13 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    const session = await getVerifiedSession(request);
+    await recordAnalyticsEvent({
+      event_type: 'workout',
+      user_email: session?.email || null,
+      path: '/tracker',
+    });
 
     const supabase = createServerSupabaseClient();
 

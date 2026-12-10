@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth/session';
 import { adminDeleteUserAccount, adminUpdateUserAccount } from '@/lib/auth/serverAuthStore';
+import { recordAdminAuditLog } from '@/lib/analytics/serverAnalyticsStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +18,13 @@ export async function PATCH(
     const body = await req.json();
 
     if (body && typeof body === 'object' && 'role' in body) {
+      await recordAdminAuditLog({
+        action: 'Blocked role change attempt',
+        admin_email: auth.session.email,
+        target: id,
+        status: 'blocked',
+        details: 'Attempted to modify role via user endpoint.',
+      });
       return NextResponse.json(
         {
           success: false,
@@ -37,6 +45,19 @@ export async function PATCH(
         { status: 404 }
       );
     }
+
+    await recordAdminAuditLog({
+      action:
+        typeof body?.active === 'boolean'
+          ? body.active
+            ? 'User account reactivated'
+            : 'User account suspended'
+          : 'User account updated',
+      admin_email: auth.session.email,
+      target: updated.email,
+      status: 'success',
+      details: `Account status: ${updated.active ? 'Active' : 'Suspended'}`,
+    });
 
     return NextResponse.json({ success: true, user: updated });
   } catch (error: any) {
@@ -65,6 +86,14 @@ export async function DELETE(
         { status: 400 }
       );
     }
+
+    await recordAdminAuditLog({
+      action: 'User account deleted',
+      admin_email: auth.session.email,
+      target: id,
+      status: 'success',
+      details: `Deleted user record ${id}`,
+    });
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

@@ -7,6 +7,7 @@ import {
   getClientIpFromHeaders,
   recordFailedLoginAttempt,
 } from '@/lib/auth/rateLimit';
+import { recordAnalyticsEvent } from '@/lib/analytics/serverAnalyticsStore';
 
 export async function POST(req: NextRequest) {
   try {
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
     }
 
     clearLoginRateLimit(rateKey);
+    await recordAnalyticsEvent({ event_type: 'login', user_email: result.user.email, path: '/auth/login' });
 
     const res = NextResponse.json({
       success: true,

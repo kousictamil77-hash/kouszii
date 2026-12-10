@@ -177,7 +177,27 @@ export interface SiteSettings {
   default_daily_calorie_goal: number;
   default_daily_protein_goal: number;
   maintenance_banner: string;
+  notify_on_new_user?: boolean;
+  notify_on_failed_login?: boolean;
   updated_at: string;
+}
+
+export type AnalyticsRange = 'today' | '7d' | '30d' | '12m';
+export type AnalyticsEventType =
+  | 'page_view'
+  | 'login'
+  | 'register'
+  | 'workout'
+  | 'food_scan';
+
+export interface AdminAuditLogEntry {
+  id: string;
+  action: string;
+  admin_email: string;
+  target?: string | null;
+  status: 'success' | 'failed' | 'blocked';
+  details?: string | null;
+  created_at: string;
 }
 
 // ==========================================

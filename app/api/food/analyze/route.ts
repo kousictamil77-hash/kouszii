@@ -21,6 +21,8 @@ import {
   buildNutritionCoachRecommendations,
   CoachUserNutritionContext,
 } from '@/lib/nutrition/coach';
+import { getVerifiedSession } from '@/lib/auth/session';
+import { recordAnalyticsEvent } from '@/lib/analytics/serverAnalyticsStore';
 
 interface ConfirmedFoodInput {
   name: string;
@@ -116,6 +118,14 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { imageBase64, mimeType, confirmedFoods, userContext } = body || {};
+
+    // Record real AI Food Scanner usage event
+    const session = await getVerifiedSession(req);
+    await recordAnalyticsEvent({
+      event_type: 'food_scan',
+      user_email: session?.email || null,
+      path: '/food-scanner',
+    });
 
     // Flow A: User confirmed or manually specified foods after low-confidence recognition
     if (Array.isArray(confirmedFoods) && confirmedFoods.length > 0) {

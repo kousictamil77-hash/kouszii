@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { registerNormalUser } from '@/lib/auth/serverAuthStore';
 import { attachSessionCookie } from '@/lib/auth/session';
+import { recordAnalyticsEvent } from '@/lib/analytics/serverAnalyticsStore';
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,6 +28,9 @@ export async function POST(req: NextRequest) {
         { status: result.status }
       );
     }
+
+    await recordAnalyticsEvent({ event_type: 'register', user_email: result.user.email, path: '/auth/signup' });
+    await recordAnalyticsEvent({ event_type: 'login', user_email: result.user.email, path: '/auth/signup' });
 
     const res = NextResponse.json({
       success: true,

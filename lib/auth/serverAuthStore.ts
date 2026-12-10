@@ -13,6 +13,7 @@ export interface ServerUserRecord {
   role: UserRole;
   password_hash: string;
   active: boolean;
+  last_login_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -31,6 +32,8 @@ const DEFAULT_SETTINGS: SiteSettings = {
   default_daily_calorie_goal: 2000,
   default_daily_protein_goal: 90,
   maintenance_banner: '',
+  notify_on_new_user: true,
+  notify_on_failed_login: true,
   updated_at: new Date().toISOString(),
 };
 
@@ -310,6 +313,9 @@ export async function authenticateNormalUser(params: {
     if (!verifyPassword(params.password, existing.password_hash)) {
       return { ok: false, error: 'Invalid email or password.', status: 401 };
     }
+    existing.last_login_at = new Date().toISOString();
+    existing.updated_at = existing.last_login_at;
+    saveState(state);
     const { password_hash: _omit, ...publicUser } = existing;
     return { ok: true, user: publicUser };
   }
@@ -398,6 +404,10 @@ export async function authenticateAdminUser(params: {
       status: 401,
     };
   }
+
+  adminRecord.last_login_at = new Date().toISOString();
+  adminRecord.updated_at = adminRecord.last_login_at;
+  saveState(state);
 
   const { password_hash: _omit, ...publicAdmin } = adminRecord;
   return { ok: true, user: publicAdmin };
@@ -510,6 +520,12 @@ export async function updateSiteSettings(
     ...(typeof patch.maintenance_banner === 'string'
       ? { maintenance_banner: patch.maintenance_banner.trim() }
       : {}),
+    ...(typeof patch.notify_on_new_user === 'boolean'
+      ? { notify_on_new_user: patch.notify_on_new_user }
+      : {}),
+    ...(typeof patch.notify_on_failed_login === 'boolean'
+      ? { notify_on_failed_login: patch.notify_on_failed_login }
+      : {}),
     updated_at: new Date().toISOString(),
   };
   saveState(state);
@@ -525,4 +541,47 @@ export async function updateSiteSettings(
   }
 
   return state.settings;
+}
+
+export async function changeAdminPassword(params: {
+  adminEmail: string;
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
+  if (!params.newPassword || params.newPassword.length < 8) {
+    return {
+      ok: false,
+      error: 'New administrator password must be at least 8 characters.',
+      status: 400,
+    };
+  }
+
+  await ensureAdminInitialized();
+  const state = loadState();
+  const cleanEmail = params.adminEmail.toLowerCase().trim();
+  const adminRecord = state.users[cleanEmail];
+
+  if (!adminRecord || adminRecord.role !== 'admin') {
+    return { ok: false, error: 'Administrator account not found.', status: 404 };
+  }
+
+  if (!verifyPassword(params.currentPassword, adminRecord.password_hash)) {
+    return { ok: false, error: 'Current password is incorrect.', status: 401 };
+  }
+
+  adminRecord.password_hash = hashPassword(params.newPassword);
+  adminRecord.updated_at = new Date().toISOString();
+  saveState(state);
+
+  const supaAdmin = getSupabaseServiceClient();
+  if (supaAdmin) {
+    try {
+      await supaAdmin
+        .from('profiles')
+        .update({ password_hash: adminRecord.password_hash })
+        .eq('email', cleanEmail);
+    } catch {}
+  }
+
+  return { ok: true };
 }

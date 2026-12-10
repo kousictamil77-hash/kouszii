@@ -639,3 +639,63 @@ CREATE POLICY "Only admins can modify site settings"
             WHERE p.id = auth.uid() AND p.role = 'admin'
         )
     );
+
+-- ============================================================================
+-- 12. REAL-TIME ANALYTICS EVENTS & ADMIN AUDIT LOGS
+-- ============================================================================
+
+ALTER TABLE public.profiles
+    ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE;
+
+ALTER TABLE public.admin_settings
+    ADD COLUMN IF NOT EXISTS notify_on_new_user BOOLEAN DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS notify_on_failed_login BOOLEAN DEFAULT TRUE;
+
+CREATE TABLE IF NOT EXISTS public.analytics_events (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    event_type TEXT NOT NULL CHECK (event_type IN ('page_view', 'login', 'register', 'workout', 'food_scan')),
+    user_email TEXT,
+    path TEXT,
+    metadata JSONB DEFAULT '{}'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_analytics_events_type_created
+    ON public.analytics_events(event_type, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.admin_audit_logs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    action TEXT NOT NULL,
+    admin_email TEXT NOT NULL,
+    target TEXT,
+    status TEXT NOT NULL DEFAULT 'success',
+    details TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created
+    ON public.admin_audit_logs(created_at DESC);
+
+ALTER TABLE public.analytics_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_audit_logs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Admins can read analytics events" ON public.analytics_events;
+CREATE POLICY "Admins can read analytics events"
+    ON public.analytics_events FOR SELECT
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.profiles p
+            WHERE p.id = auth.uid() AND p.role = 'admin'
+        )
+    );
+
+DROP POLICY IF EXISTS "Admins can read audit logs" ON public.admin_audit_logs;
+CREATE POLICY "Admins can read audit logs"
+    ON public.admin_audit_logs FOR SELECT
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.profiles p
+            WHERE p.id = auth.uid() AND p.role = 'admin'
+        )
+    );

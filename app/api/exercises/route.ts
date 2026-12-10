@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { INITIAL_EXERCISES } from '@/lib/mockData';
 import { requireAdmin } from '@/lib/auth/session';
+import { addManagedExercise, listManagedExercises } from '@/lib/admin/serverExercisesStore';
+import { recordAdminAuditLog } from '@/lib/analytics/serverAnalyticsStore';
 
 export async function GET(request: NextRequest) {
   try {
@@ -39,8 +40,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Filter fallback dataset
-    let filtered = [...INITIAL_EXERCISES];
+    // Filter persisted exercise catalog
+    let filtered = [...listManagedExercises()];
 
     if (category && category !== 'all') {
       filtered = filtered.filter((e) => e.category_id === category || e.slug.includes(category));
@@ -61,7 +62,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, data: filtered });
   } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to fetch exercises', data: INITIAL_EXERCISES },
+      { success: false, error: error.message || 'Failed to fetch exercises', data: listManagedExercises() },
       { status: 200 }
     );
   }
@@ -73,16 +74,24 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
+    const created = addManagedExercise(body);
     const supabase = createServerSupabaseClient();
 
+    await recordAdminAuditLog({
+      action: 'Exercise added',
+      admin_email: auth.session.email,
+      target: created.name,
+      status: 'success',
+    });
+
     if (supabase) {
-      const { data, error } = await supabase.from('exercises').insert([body]).select().single();
+      const { data, error } = await supabase.from('exercises').insert([created]).select().single();
       if (!error && data) {
         return NextResponse.json({ success: true, data });
       }
     }
 
-    return NextResponse.json({ success: true, data: body });
+    return NextResponse.json({ success: true, data: created });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

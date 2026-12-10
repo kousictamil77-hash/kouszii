@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { 
@@ -27,6 +27,23 @@ export function Navbar() {
   const [userName, setUserName] = useState<string | null>(null);
   const [sessionRole, setSessionRole] = useState<'user' | 'admin' | null>(null);
   const [adminDisplayName, setAdminDisplayName] = useState<string | null>(null);
+  const lastTrackedPathRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (pathname && lastTrackedPathRef.current !== pathname) {
+      lastTrackedPathRef.current = pathname;
+      const email = LocalStore.getCurrentUserEmail();
+      fetch('/api/analytics/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event_type: 'page_view',
+          path: pathname,
+          ...(email ? { user_email: email } : {}),
+        }),
+      }).catch(() => {});
+    }
+  }, [pathname]);
 
   useEffect(() => {
     let cancelled = false;
@@ -162,8 +179,8 @@ export function Navbar() {
     { href: '/tracker', label: 'Workout Tracker', icon: Activity },
     { href: '/food-scanner', label: 'AI Food Scanner', icon: ScanLine },
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    ...(sessionRole === 'admin' ? [{ href: '/admin', label: 'ADMIN', icon: ShieldAlert }] : []),
     { href: '/profile', label: 'Profile', icon: User },
-    ...(sessionRole === 'admin' ? [{ href: '/admin', label: 'Admin', icon: ShieldAlert }] : []),
   ];
 
   const activeAccountLabel =

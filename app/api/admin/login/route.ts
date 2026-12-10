@@ -7,6 +7,10 @@ import {
   getClientIpFromHeaders,
   recordFailedLoginAttempt,
 } from '@/lib/auth/rateLimit';
+import {
+  recordAdminAuditLog,
+  recordAnalyticsEvent,
+} from '@/lib/analytics/serverAnalyticsStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +32,12 @@ export async function POST(req: NextRequest) {
 
     const rate = checkLoginRateLimit(rateKey);
     if (!rate.allowed) {
+      await recordAdminAuditLog({
+        action: 'Admin login rate-limited',
+        admin_email: cleanEmail,
+        status: 'blocked',
+        details: `Rate limit exceeded from ${ip}`,
+      });
       return NextResponse.json(
         {
           success: false,
@@ -40,6 +50,12 @@ export async function POST(req: NextRequest) {
     const result = await authenticateAdminUser({ email: cleanEmail, password });
     if (!result.ok) {
       recordFailedLoginAttempt(rateKey);
+      await recordAdminAuditLog({
+        action: 'Admin login attempt',
+        admin_email: cleanEmail,
+        status: result.code === 'FORBIDDEN_ROLE' ? 'blocked' : 'failed',
+        details: result.error,
+      });
       return NextResponse.json(
         { success: false, code: result.code, error: result.error },
         { status: result.status }
@@ -47,6 +63,13 @@ export async function POST(req: NextRequest) {
     }
 
     clearLoginRateLimit(rateKey);
+    await recordAnalyticsEvent({ event_type: 'login', user_email: result.user.email, path: '/admin/login' });
+    await recordAdminAuditLog({
+      action: 'Admin login',
+      admin_email: result.user.email,
+      status: 'success',
+      details: 'Authenticated via /admin/login',
+    });
 
     const res = NextResponse.json(
       {
