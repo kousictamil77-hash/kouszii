@@ -5,6 +5,7 @@ import {
   RecognizedFoodItem,
 } from '@/lib/types';
 import {
+  getVisionConfigurationStatus,
   recognizeFoodFromImage,
   VisionConfigError,
   VisionUpstreamError,
@@ -26,6 +27,19 @@ interface ConfirmedFoodInput {
   weightGrams?: number;
   portionLabel?: string;
   cookingMethod?: string | null;
+}
+
+export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  const status = getVisionConfigurationStatus();
+  return NextResponse.json(
+    {
+      success: true,
+      ...status,
+    },
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
 }
 
 const MAX_BASE64_LENGTH = 8 * 1024 * 1024; // ~6 MB decoded image cap

@@ -14,6 +14,8 @@ import {
   KeyRound,
   ScanLine,
   Utensils,
+  RefreshCw,
+  Loader2,
 } from 'lucide-react';
 import {
   DailyNutritionSummary,
@@ -58,6 +60,14 @@ export default function FoodScannerPage() {
   const [isSavingLog, setIsSavingLog] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [aiConfigMissing, setAiConfigMissing] = useState(false);
+  const [visionStatus, setVisionStatus] = useState<{
+    aiVisionConfigured: boolean;
+    provider: 'gemini' | 'openai' | null;
+  } | null>(null);
+  const [lastAttemptedImage, setLastAttemptedImage] = useState<{
+    dataUrl: string;
+    mimeType: string;
+  } | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const [activeImagePreview, setActiveImagePreview] = useState<string | null>(null);
@@ -134,6 +144,18 @@ export default function FoodScannerPage() {
         }
       } catch {}
 
+      // Check live server AI Vision readiness (never exposes API keys)
+      try {
+        const statusRes = await fetch('/api/food/analyze', { cache: 'no-store' });
+        const statusJson = await statusRes.json().catch(() => null);
+        if (statusJson?.success) {
+          setVisionStatus({
+            aiVisionConfigured: Boolean(statusJson.aiVisionConfigured),
+            provider: statusJson.provider || null,
+          });
+        }
+      } catch {}
+
       refreshNutritionState();
       setIsReady(true);
     };
@@ -168,6 +190,7 @@ export default function FoodScannerPage() {
     setIsAnalyzing(true);
     setErrorMsg(null);
     setAiConfigMissing(false);
+    setLastAttemptedImage({ dataUrl, mimeType });
 
     try {
       const res = await fetch('/api/food/analyze', {
@@ -185,6 +208,7 @@ export default function FoodScannerPage() {
       if (!res.ok || !json?.success) {
         if (json?.code === 'AI_NOT_CONFIGURED') {
           setAiConfigMissing(true);
+          setVisionStatus({ aiVisionConfigured: false, provider: null });
           setActiveImagePreview(dataUrl);
           setActiveAnalysis({
             id: `scan-${Date.now()}`,
@@ -206,6 +230,7 @@ export default function FoodScannerPage() {
           });
         } else {
           setErrorMsg(json?.error || 'Failed to analyze food image.');
+          setActiveImagePreview(dataUrl);
         }
         setScannerOpen(false);
         setPendingUploadPreview(null);
@@ -540,9 +565,25 @@ export default function FoodScannerPage() {
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#06D6C7]/15 to-[#8B5CF6]/20 border border-[#06D6C7]/40 text-[#06D6C7] text-xs font-bold">
-              <ScanLine className="w-3.5 h-3.5 text-[#8B5CF6]" />
-              <span>Section 1 • Complete AI Nutrition Analyzer</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#06D6C7]/15 to-[#8B5CF6]/20 border border-[#06D6C7]/40 text-[#06D6C7] text-xs font-bold">
+                <ScanLine className="w-3.5 h-3.5 text-[#8B5CF6]" />
+                <span>Section 1 • Complete AI Nutrition Analyzer</span>
+              </div>
+              {visionStatus && (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${
+                    visionStatus.aiVisionConfigured
+                      ? 'bg-[#A3E635]/15 border-[#A3E635]/40 text-[#A3E635]'
+                      : 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                  }`}
+                >
+                  <Sparkles className="w-3 h-3" />
+                  {visionStatus.aiVisionConfigured
+                    ? `${visionStatus.provider === 'openai' ? 'OpenAI' : 'Gemini'} Vision Ready`
+                    : 'AI Vision Key Needed (Fallback Ready)'}
+                </span>
+              )}
             </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-[#F8FAFC] font-heading tracking-tight">
               AI Food Scanner
@@ -639,31 +680,75 @@ export default function FoodScannerPage() {
         </div>
       </section>
 
-      {/* Error / Optional AI Key Notice */}
+      {/* Error / Optional AI Key Notice / Retry Controls */}
       {(errorMsg || aiConfigMissing) && (
         <div className="rounded-2xl glass-panel border border-[#8B5CF6]/45 p-5 space-y-3">
           {errorMsg && (
-            <div className="flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-[#FF6685] shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <h3 className="text-sm font-bold text-[#FF6685]">Food Analysis Issue</h3>
-                <p className="text-xs text-[#AAB5CC] leading-relaxed">{errorMsg}</p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-[#FF6685] shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-[#FF6685]">Food Analysis Issue</h3>
+                  <p className="text-xs text-[#AAB5CC] leading-relaxed">{errorMsg}</p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {lastAttemptedImage && (
+                  <button
+                    type="button"
+                    disabled={isAnalyzing}
+                    onClick={() =>
+                      handleAnalyzeImage(lastAttemptedImage.dataUrl, lastAttemptedImage.mimeType)
+                    }
+                    className="btn-neon-primary px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 disabled:opacity-60"
+                  >
+                    {isAnalyzing ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isAnalyzing ? 'Retrying...' : 'Retry AI Recognition'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleOpenManualConfirm}
+                  className="px-4 py-2 rounded-xl bg-[#151F35] hover:bg-[#202D49] border border-[#34415E] text-xs font-bold text-[#F8FAFC]"
+                >
+                  Confirm Manually
+                </button>
               </div>
             </div>
           )}
 
           {aiConfigMissing && (
-            <div className="p-3.5 rounded-xl bg-[#101629]/85 border border-[#34415E] text-xs text-[#AAB5CC] space-y-1.5">
-              <div className="font-bold text-[#06D6C7] flex items-center gap-1.5">
-                <KeyRound className="w-3.5 h-3.5" />
-                Auto-Vision Recognition Not Configured Yet (Manual Confirmation Active Below)
+            <div className="p-3.5 rounded-xl bg-[#101629]/85 border border-[#34415E] text-xs text-[#AAB5CC] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-[#06D6C7] flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5" />
+                  Auto-Vision Recognition Not Configured Yet (Manual Confirmation Active Below)
+                </div>
+                {lastAttemptedImage && (
+                  <button
+                    type="button"
+                    disabled={isAnalyzing}
+                    onClick={() =>
+                      handleAnalyzeImage(lastAttemptedImage.dataUrl, lastAttemptedImage.mimeType)
+                    }
+                    className="px-3 py-1 rounded-lg bg-[#151F35] hover:bg-[#202D49] border border-[#06D6C7]/45 text-[#06D6C7] text-[11px] font-bold inline-flex items-center gap-1"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Retry Scan</span>
+                  </button>
+                )}
               </div>
               <p>
                 To enable automatic photo recognition, add{' '}
                 <code className="px-1.5 py-0.5 rounded bg-[#151F35] text-[#06D6C7]">GEMINI_API_KEY</code>{' '}
                 (or <code className="px-1.5 py-0.5 rounded bg-[#151F35] text-[#06D6C7]">OPENAI_API_KEY</code>) to{' '}
                 <code className="px-1.5 py-0.5 rounded bg-[#151F35] text-[#F8FAFC]">.env.local</code> or Vercel
-                Environment Variables. You can confirm your meal below right now using verified USDA &amp; IFCT data.
+                Environment Variables, then redeploy/restart. You can still confirm your meal below right now using verified USDA &amp; IFCT data.
               </p>
             </div>
           )}
